@@ -1,4 +1,4 @@
-import {promptRecording} from './prompt-recordings.js?v=20261121aacfix';
+import {promptRecording} from './prompt-recordings.js?v=20261205alerts';
 // Audio is independent of webcam recognition. Recorded titles take priority.
 export function createSelectionAudio({isMuted,onPlayback=()=>{},allowSpeech=()=>true,speech=window.speechSynthesis,makeAudio=url=>{const audio=new Audio(url);audio.hidden=true;audio.dataset.gaiaAudio='';audio.addEventListener('ended',()=>audio.remove(),{once:true});document.body.append(audio);return audio;},makeUtterance=text=>new SpeechSynthesisUtterance(text)}){
  let current=null,serial=0,pending=null;

@@ -1,9 +1,9 @@
-import {createSelectionAudio} from './selection-audio.js?v=20261205camera';
+import {createSelectionAudio} from './selection-audio.js?v=20261205alerts';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
 import {initViewing} from './viewing.js?v=20261120audioquotes';
 import {initMenuKeyboard} from './menu-keyboard.js?v=20261119viewing';
-import {initCameraMode} from './camera-mode.js?v=20261205camera';
+import {initCameraMode} from './camera-mode.js?v=20261205alerts';
 import {initStatistics} from './statistics.js?v=20261112rankings';
 import {initCatalogSearch} from './catalog-search.js?v=20261112studios';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
@@ -26,7 +26,8 @@ const state = {
 };
 
 const selectionAudio=createSelectionAudio({isMuted:()=>state.muted,onPlayback:audio=>{state.currentAudio=audio;},allowSpeech:()=>!cameraMode.isActive()});
-for(const event of ['pointerdown','keydown'])document.addEventListener(event,()=>selectionAudio.unlock(),{capture:true});
+const choiceAlertAudio=createSelectionAudio({isMuted:()=>state.muted});
+for(const event of ['pointerdown','keydown'])document.addEventListener(event,()=>{selectionAudio.unlock();choiceAlertAudio.unlock();},{capture:true});
 function manualPrompt(){
  if(cameraMode.isActive())return;
  if(app.querySelector('.intro-screen'))selectionAudio.speak('Ciao Gaia! Che film vediamo oggi?');
@@ -126,6 +127,7 @@ function homeCarousel(){
 }
 
 function renderIntro(){
+  choiceAlertAudio.stop();
   if(viewingController.isActive()){viewingController.show();return;}
   menuKeyboard.reset();
   refreshHomeRanking();
@@ -144,6 +146,7 @@ function renderIntro(){
 }
 
 function renderCategories(){
+  choiceAlertAudio.stop();
   menuKeyboard.reset();
   state.category = null; state.session = null;
   if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
@@ -349,7 +352,8 @@ function activateCameraPlatform(id){
 function confirmTitleChoice(){
   if(!cameraMode.isActive()){renderMode();return;}
   const platforms=availablePlatformsForTitle(currentTitle());
-  renderPlatformSummary('unlimited',null,platforms.length!==1);
+  renderPlatformSummary('unlimited',null,false);
+  choiceAlertAudio.speak('Gaia ha scelto il film! Venite ad aiutarla a farlo partire?','choice-alert');
   const buttons=[...app.querySelectorAll('[data-choice-platform]')];
   if(buttons.length===1)activateCameraPlatform(buttons[0].dataset.choicePlatform);
 }
@@ -375,7 +379,7 @@ async function finalize(mode){
   state.session = null;
   homeRankingAt=0;
   await viewingController.refresh(true);
-  selectionAudio.speak('Buona visione!');
+  if(!choiceAlertAudio.isBusy())selectionAudio.speak('Buona visione!');
 
 }
 
@@ -388,7 +392,7 @@ function renderEmpty(){
 function toggleMute(){
   state.muted = !state.muted;
   localStorage.setItem('gaia_muted', state.muted ? '1' : '0');
-  if(state.muted)selectionAudio.stop();
+  if(state.muted){selectionAudio.stop();choiceAlertAudio.stop();}
   app.querySelectorAll('[data-action="mute"]').forEach(b=>b.outerHTML=muteButton());
   if(cameraMode.isActive())cameraMode.audioChanged();else if(!state.muted)manualPrompt();
 }
