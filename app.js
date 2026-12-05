@@ -485,9 +485,6 @@ function cameraContext(){
   if(app.querySelector('.intro-screen'))return {key:'intro',kind:'intro',options:[{id:'start',label:'cominciare',question:'Ciao Gaia! Vuoi cominciare?'}]};
   const categories=[...app.querySelectorAll('[data-category]')].filter(b=>!b.disabled);
   if(categories.length)return {key:'categories',kind:'categories',options:categories.map(b=>({id:b.dataset.category,label:b.querySelector('h2')?.textContent||b.textContent.trim()}))};
-  const platformButtons=[...app.querySelectorAll('[data-choice-platform]')].filter(b=>!b.disabled);
-  if(state.session&&platformButtons.length&&state.currentAudio&&!state.currentAudio.paused)return null;
-  if(state.session&&platformButtons.length)return {key:'platforms:'+state.session.id,kind:'platforms',options:platformButtons.map(b=>({id:b.dataset.choicePlatform,label:state.platforms.find(p=>p.id===b.dataset.choicePlatform)?.name||b.textContent.trim()}))};
   const stage=app.querySelector('.movie-stage'),title=currentTitle();
   if(stage&&state.session&&title)return {key:`movie:${state.session.id}:${title.id}:${state.history.length}`,kind:'movie',confirming:!!stage.dataset.confirming,options:[{id:title.id,label:title.name,silent:!!state.currentAudio&&!state.currentAudio.paused}]};
   return null;
@@ -503,7 +500,6 @@ const cameraMode=initCameraMode({
     if(context.kind==='intro'){renderCategories();return true;}
     if(context.kind==='categories'){await startSession(option.id);return cameraContext()?.key!==context.key;}
     if(context.kind==='movie'&&app.querySelector('.movie-stage[data-confirming]')){confirmTitleChoice();return true;}
-    if(context.kind==='platforms')return activateCameraPlatform(option.id);
     return false;
   },
   onAdvance:async context=>{if(cameraContext()?.key!==context.key||context.kind!=='movie')return false;await nextMovie(false);return cameraContext()?.key!==context.key;},
