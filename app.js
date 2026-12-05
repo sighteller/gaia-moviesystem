@@ -120,10 +120,17 @@ async function refreshHomeRanking(){
   }).catch(error=>{console.error('Classifica homepage non disponibile',error);}).finally(()=>{homeRankingRequest=null;});
   return homeRankingRequest;
 }
+function homeThumbnail(value){
+  try{
+    const url=new URL(value);
+    if(url.hostname==='image.tmdb.org'&&url.pathname.startsWith('/t/p/original/'))url.pathname=url.pathname.replace('/t/p/original/','/t/p/w342/');
+    return url.href;
+  }catch{return value;}
+}
 function homeCarousel(){
   const byId=new Map(state.titles.map(t=>[t.id,t]));
   const films=homeRanking.map(id=>byId.get(id)).filter(t=>t&&t.active!==false&&t.media_type==='movie'&&/^https:\/\//.test(titleImage(t))).slice(0,5);
-  return `<div class="home-carousel" aria-hidden="true">${films.map((t,i)=>`<div class="home-carousel-card" style="--slot:${i}"><img src="${escapeHtml(titleImage(t))}" alt="" draggable="false"></div>`).join('')}</div>`;
+  return `<div class="home-carousel" data-count="${films.length}" style="--poster-count:${films.length||1}" aria-hidden="true">${films.map((t,i)=>`<div class="home-carousel-card" style="--slot:${i}"><img src="${escapeHtml(homeThumbnail(titleImage(t)))}" alt="" draggable="false" decoding="async" fetchpriority="high"></div>`).join('')}</div>`;
 }
 
 function renderIntro(){
