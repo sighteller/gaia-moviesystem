@@ -1,9 +1,9 @@
-import {createSelectionAudio} from './selection-audio.js?v=20261121aacfix';
+import {createSelectionAudio} from './selection-audio.js?v=20261205camera';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
 import {initViewing} from './viewing.js?v=20261120audioquotes';
 import {initMenuKeyboard} from './menu-keyboard.js?v=20261119viewing';
-import {initCameraMode} from './camera-mode.js?v=20261121aacfix';
+import {initCameraMode} from './camera-mode.js?v=20261205camera';
 import {initStatistics} from './statistics.js?v=20261112rankings';
 import {initCatalogSearch} from './catalog-search.js?v=20261112studios';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
@@ -317,14 +317,14 @@ function cancelConfirm(){
   delete stage.dataset.confirming;stage.querySelector('.movie-navigation').innerHTML=movieNavigation();
   stage.focus({preventScroll:true});
 }
-function renderPlatformSummary(mode,savedPlatform=null){
+function renderPlatformSummary(mode,savedPlatform=null,announce=true){
   selectionAudio.stop();
   state.pendingMode=mode;
   const t=currentTitle();const ps=availablePlatformsForTitle(t);const count=state.consultation.titleIds.length;
   const link=savedPlatform?state.links.find(l=>l.title_id===t.id&&l.platform_id===savedPlatform.id):null;
   const url=platformUrl(link?.url);
   app.innerHTML=`<div class="shell">${topbar()}<div class="hero-center"><div class="empty choice-result"><h2 class="choice-message">${choiceMessageHtml(count)}</h2><p class="quote-attribution">${escapeHtml(t.name)}</p><h3>Dove lo guardiamo?</h3><div class="platform-list">${ps.map((p,i)=>{const href=platformUrl(state.links.find(l=>l.title_id===t.id&&l.platform_id===p.id)?.url);const chosen=savedPlatform?.id===p.id;const label=`${escapeHtml(p.name)} <kbd>${i+1}</kbd>`;return href&&(!savedPlatform||chosen)?`<a class="platform-option ${chosen?'selected':''}" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none" data-choice-platform="${p.id}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`:`<button class="platform-option ${chosen?'selected':''}" data-choice-platform="${p.id}" ${savedPlatform?'disabled':''}>${label}</button>`;}).join('')}</div><p class="choice-status" role="status"></p>${savedPlatform&&!url?'<p>Il collegamento diretto a questa piattaforma non è ancora configurato.</p>':''}<button class="ghost-btn" data-action="home">Torna a Gaia</button></div></div></div>`;
-  selectionAudio.speak('Dove lo guardiamo?');
+  if(announce)selectionAudio.speak('Dove lo guardiamo?');
 }
 
 function renderMode(){
@@ -333,6 +333,25 @@ function renderMode(){
     <button class="mode-card preselected" data-mode="unlimited"><h2>Illimitata</h2><p>Nessun limite imposto alla scelta.</p></button>
     <button class="mode-card" data-mode="limited"><h2>Limitata</h2><p>Scelta fra pochi titoli.</p></button>
   </div></div></div></div>`;
+}
+
+function activateCameraPlatform(id){
+  const button=[...app.querySelectorAll('[data-choice-platform]')].find(b=>b.dataset.choicePlatform===id);
+  if(!button||button.disabled||savingChoice)return false;
+  if(!platformUrl(button.getAttribute('href'))){
+    const status=app.querySelector('.choice-status');
+    if(status)status.textContent='Il collegamento a questa piattaforma non è configurato. Puoi aggiungerlo dal catalogo.';
+    return false;
+  }
+  // Use the same link and save handler as a manual choice. Browsers may require a click to allow a new tab.
+  button.click();return true;
+}
+function confirmTitleChoice(){
+  if(!cameraMode.isActive()){renderMode();return;}
+  const platforms=availablePlatformsForTitle(currentTitle());
+  renderPlatformSummary('unlimited',null,platforms.length!==1);
+  const buttons=[...app.querySelectorAll('[data-choice-platform]')];
+  if(buttons.length===1)activateCameraPlatform(buttons[0].dataset.choicePlatform);
 }
 
 async function finalize(mode){
@@ -392,7 +411,7 @@ app.addEventListener('click', async e => {
   if (b.dataset.action === 'previous') return previousMovie();
   if (b.dataset.action === 'next') return nextMovie(true);
   if (b.dataset.action === 'back-to-movie') return cancelConfirm();
-  if (b.dataset.action === 'confirm-title') return renderMode();
+  if (b.dataset.action === 'confirm-title') return confirmTitleChoice();
   if (b.dataset.action === 'home') return renderIntro();
   if (b.dataset.action === 'watch') return renderConfirm();
   if (b.dataset.action === 'mute') return toggleMute();
@@ -447,7 +466,7 @@ document.addEventListener('keydown', async e => {
   if (!state.session) return;
   if(document.querySelector('.movie-stage[data-confirming]')){
     if(['Escape','Backspace','ArrowLeft'].includes(e.key)){e.preventDefault();return cancelConfirm();}
-    if(e.key==='Enter'&&!e.target.closest('button')){e.preventDefault();return renderMode();}
+    if(e.key==='Enter'&&!e.target.closest('button')){e.preventDefault();return confirmTitleChoice();}
     return;
   }
   if (document.querySelector('.movie-stage')) {
@@ -466,6 +485,9 @@ function cameraContext(){
   if(app.querySelector('.intro-screen'))return {key:'intro',kind:'intro',options:[{id:'start',label:'cominciare',question:'Ciao Gaia! Vuoi cominciare?'}]};
   const categories=[...app.querySelectorAll('[data-category]')].filter(b=>!b.disabled);
   if(categories.length)return {key:'categories',kind:'categories',options:categories.map(b=>({id:b.dataset.category,label:b.querySelector('h2')?.textContent||b.textContent.trim()}))};
+  const platformButtons=[...app.querySelectorAll('[data-choice-platform]')].filter(b=>!b.disabled);
+  if(state.session&&platformButtons.length&&state.currentAudio&&!state.currentAudio.paused)return null;
+  if(state.session&&platformButtons.length)return {key:'platforms:'+state.session.id,kind:'platforms',options:platformButtons.map(b=>({id:b.dataset.choicePlatform,label:state.platforms.find(p=>p.id===b.dataset.choicePlatform)?.name||b.textContent.trim()}))};
   const stage=app.querySelector('.movie-stage'),title=currentTitle();
   if(stage&&state.session&&title)return {key:`movie:${state.session.id}:${title.id}:${state.history.length}`,kind:'movie',confirming:!!stage.dataset.confirming,options:[{id:title.id,label:title.name,silent:!!state.currentAudio&&!state.currentAudio.paused}]};
   return null;
@@ -480,7 +502,8 @@ const cameraMode=initCameraMode({
     clearCameraHighlight();
     if(context.kind==='intro'){renderCategories();return true;}
     if(context.kind==='categories'){await startSession(option.id);return cameraContext()?.key!==context.key;}
-    if(context.kind==='movie'&&app.querySelector('.movie-stage[data-confirming]')){renderMode();return true;}
+    if(context.kind==='movie'&&app.querySelector('.movie-stage[data-confirming]')){confirmTitleChoice();return true;}
+    if(context.kind==='platforms')return activateCameraPlatform(option.id);
     return false;
   },
   onAdvance:async context=>{if(cameraContext()?.key!==context.key||context.kind!=='movie')return false;await nextMovie(false);return cameraContext()?.key!==context.key;},

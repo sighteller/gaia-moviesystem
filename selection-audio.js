@@ -47,5 +47,5 @@ export function createSelectionAudio({isMuted,onPlayback=()=>{},allowSpeech=()=>
   audio.addEventListener('error',fallback,{once:true});
   try{Promise.resolve(audio.play()).catch(fallback);}catch{fallback();}
  }
- return {stop,speak,playTitle,unlock};
+ return {stop,speak,playTitle,unlock,isBusy:()=>current!==null};
 }

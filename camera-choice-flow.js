@@ -2,6 +2,7 @@
 export const YES_SELECTION_MS=1500;
 export const YES_WINDOW_MS=2500;
 export const MISSING_GRACE_MS=750;
+export const DEFAULT_CHOICE_SECONDS=3;
 export const CHOICE_DURATIONS=[2,3,4,5,7,10];
 export class CameraChoiceFlow{
  constructor(){this.reset();}
@@ -15,12 +16,12 @@ export class CameraChoiceFlow{
   this.samples=this.samples.filter(s=>s.end>cutoff);
   this.yesMs=this.samples.reduce((sum,s)=>sum+s.end-Math.max(s.start,cutoff),0);
  }
- update(now,label,context,{paused=false,duration=5000}={}){
+ update(now,label,context,{paused=false,duration=DEFAULT_CHOICE_SECONDS*1000}={}){
   if(!context?.options?.length){this.reset();return null;}
   if(context.key!==this.key){this.reset();this.key=context.key;this.last=now;return {type:'offer',index:0};}
   this.index=Math.min(this.index,context.options.length-1);
   const delta=this.last===null?0:now-this.last;this.last=now;
-  if(paused){this.hold(now);return null;}
+  if(paused){this.elapsed=0;this.hold(now);return null;}
   if(this.phase==='busy')return null;
   // Missing callbacks are not evidence; never bridge an old gesture across a stall.
   if(delta<0||delta>350){this.clearEvidence();if(this.phase==='confirm'){this.cancel();return {type:'cancel',index:this.index};}return null;}

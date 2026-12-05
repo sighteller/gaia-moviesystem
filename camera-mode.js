@@ -1,8 +1,8 @@
-import {createSelectionAudio} from './selection-audio.js?v=20261121aacfix';
+import {createSelectionAudio} from './selection-audio.js?v=20261205camera';
 import {BrowserFaceEngine} from './browser-face-engine.js?v=20261120browser';
 import {savedModel,refreshSharedModel,modelLabel} from './browser-model-store.js?v=20261120shared';
 import {normalizeReference,averagePosition,positionHint} from './camera-position-core.js?v=20261117';
-import {CameraChoiceFlow,CHOICE_DURATIONS,YES_SELECTION_MS} from './camera-choice-flow.js?v=20261120tolerance';
+import {CameraChoiceFlow,CHOICE_DURATIONS,DEFAULT_CHOICE_SECONDS,YES_SELECTION_MS} from './camera-choice-flow.js?v=20261205camera';
 export function initCameraMode({app,isMuted,getContext,onOffer,onAsk,onChoose,onAdvance,onCancel,onStop,onManageModel,modelSource={savedModel,refresh:refreshSharedModel}}){
  const panel=document.createElement('aside');panel.className='camera-panel';panel.hidden=true;panel.setAttribute('aria-label','Webcam e risposte');
  panel.innerHTML=`<div class="camera-panel-head"><strong>Modalità webcam</strong><button type="button" data-camera-stop aria-label="Disattiva webcam">×</button></div>
@@ -10,7 +10,7 @@ export function initCameraMode({app,isMuted,getContext,onOffer,onAsk,onChoose,on
  <div class="camera-reading"><span>Modello di Gaia</span><strong data-camera-signal aria-live="polite">In attesa</strong></div><p data-camera-question aria-live="polite"></p><p data-camera-status role="status"></p>
  <button type="button" data-camera-reference>Rifai riferimento di riposo</button><button type="button" data-camera-repeat>Riprendi scelta</button>
  <p class="camera-position-note">Per scegliere e confermare: almeno 1,5 secondi di Si negli ultimi 2,5. Sono ammesse brevi pause incerte.</p>
- <label class="camera-duration">Tempo per titolo<select data-camera-duration>${CHOICE_DURATIONS.map(seconds=>`<option value="${seconds}"${seconds===5?' selected':''}>${seconds} secondi</option>`).join('')}</select></label>
+ <label class="camera-duration">Tempo per titolo<select data-camera-duration>${CHOICE_DURATIONS.map(seconds=>`<option value="${seconds}"${seconds===DEFAULT_CHOICE_SECONDS?' selected':''}>${seconds} secondi</option>`).join('')}</select></label>
  <details><summary>Modello e inquadratura</summary><p data-camera-model></p><button type="button" data-camera-manage>Gestisci modello nelle impostazioni</button><p>La webcam usa automaticamente il modello salvato sul sito. I fotogrammi vengono elaborati nel browser.</p>
  <strong>Posizionamento</strong><p data-position-status></p><button type="button" data-position-save disabled>Memorizza inquadratura</button> <button type="button" data-position-reset hidden>Cancella guida</button><p class="camera-position-note">La guida aiuta a ritrovare l’inquadratura. Il riferimento di riposo viene raccolto di nuovo a ogni avvio: non occorre tenere la testa dritta.</p><a href="camera-test.html">Prova il modello con un video</a></details>`;
  document.body.append(panel);
@@ -71,7 +71,7 @@ export function initCameraMode({app,isMuted,getContext,onOffer,onAsk,onChoose,on
  function option(context,index=flow.index){return context?.options?.[index];}
  async function handle(event,context,ticket){
   if(!event)return;const selected=option(context,event.index);if(!selected)return;
-  if(event.type==='offer'){onOffer?.(context,selected);if(selected.silent){stopSpeech();text(question,`${selected.label}?`);}else speak(selected.question||`${selected.label}?`,context.kind==='movie'?'watch':context.kind==='categories'?(selected.id==='animation'?'animation':'live-action'):null);return;}
+  if(event.type==='offer'){onOffer?.(context,selected);if(selected.silent){if(promptAudio.isBusy())stopSpeech();text(question,`${selected.label}?`);}else speak(selected.question||`${selected.label}?`,context.kind==='movie'?'watch':context.kind==='categories'?(selected.id==='animation'?'animation':'live-action'):null);return;}
   if(event.type==='cancel'){onCancel?.(context);stopSpeech();text(question,`Riprendiamo da ${selected.label}.`);return;}
   if(event.type==='ask'){
    rendering=true;
@@ -91,12 +91,12 @@ export function initCameraMode({app,isMuted,getContext,onOffer,onAsk,onChoose,on
  function tick(now){
   if(!enabled)return;animation=requestAnimationFrame(tick);
   if(document.hidden||video.paused||video.readyState<2){flow.reset();return;}
-  if(latest&&now-latest.received>350){text(signal,'Non valutabile');if(flow.phase==='confirm'){onCancel?.(getContext());flow.cancel();}flow.hold(now);}
+  if(latest&&now-latest.received>350){text(signal,'Non valutabile');if(flow.phase==='confirm'&&!promptAudio.isBusy()&&!rendering&&!actionBusy){onCancel?.(getContext());flow.cancel();}flow.hold(now);}
   if(busy||now-lastRun<124||video.currentTime===lastMedia)return;
   lastRun=now;lastMedia=video.currentTime;busy=true;const ticket=version,atEpoch=epoch;origin??=now;const time=(now-origin)/1000,captureAt=now;
   engine.frame(video,time,atEpoch).then(result=>{
    if(ticket!==version||atEpoch!==epoch||!enabled||document.hidden)return;
-   const received=performance.now();if(received-captureAt>350){text(signal,'Non valutabile');flow.update(received,'unavailable',getContext());tell('Il riconoscitore è in ritardo. Chiudi altre schede o applicazioni e riprova.');return;}
+   const received=performance.now();if(received-captureAt>350){text(signal,'Non valutabile');flow.hold(received);tell('Il riconoscitore è in ritardo. Chiudi altre schede o applicazioni e riprova.');return;}
    latest={...result,received};updatePosition(result.bounds,received);
    const labels={yes:'Si',rest:'No/Riposo',uncertain:'Incerto',unavailable:'Non valutabile'};text(signal,labels[result.state]);panel.dataset.reading=result.state;
    if(time<3){tell(`Riferimento di riposo: ${Math.max(0,3-time).toFixed(1)} secondi rimasti.`);return;}
@@ -106,7 +106,7 @@ export function initCameraMode({app,isMuted,getContext,onOffer,onAsk,onChoose,on
    if(rendering||actionBusy){flow.hold(received);return;}
    const context=getContext();
    if(!context){flow.reset();if(!manualPause)text(question,'Completa questa schermata con i comandi manuali.');return;}
-   const event=flow.update(received,result.state,context,{paused:(speaking&&flow.phase==='confirm')||rendering||actionBusy||manualPause||!!positionCapture,duration:Number($('[data-camera-duration]').value)*1000});
+   const event=flow.update(received,result.state,context,{paused:promptAudio.isBusy()||speaking||!!context.options?.[flow.index]?.silent||rendering||actionBusy||manualPause||!!positionCapture,duration:Number($('[data-camera-duration]').value)*1000});
    if(!speaking&&!rendering&&!actionBusy&&!manualPause&&!positionCapture&&['scan','confirm'].includes(flow.phase)){text(question,`${flow.phase==='confirm'?'Sei sicura?':option(context)?.label||'Questa opzione'} · Si rilevato: ${(flow.yesMs/1000).toFixed(1)} / ${(YES_SELECTION_MS/1000).toFixed(1)} s negli ultimi 2,5 s.`);}
    handle(event,context,ticket).catch(()=>{if(ticket===version){manualPause=true;tell('Lettura sospesa. Premi Riprendi scelta.');}});
   }).catch(e=>{if(ticket===version)stop(e.message);}).finally(()=>{if(ticket===version){busy=false;if(referenceRequested){referenceRequested=false;referenceAgain();}}});
