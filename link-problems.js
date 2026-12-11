@@ -1,5 +1,5 @@
 import {problemConfirmation} from './availability-core.js?v=20261211availability';
-import {isConfirmKey} from './remote-input.js?v=20261211';
+import {isConfirmKey} from './remote-input.js?v=20261211remote';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safe=x=>{try{const u=new URL(x);return ['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}};
 export function reportLinkButton(titleId,platformId,selectionId='',sessionId=''){
