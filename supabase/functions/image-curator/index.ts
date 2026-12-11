@@ -1,3 +1,4 @@
+import {flushAvailabilityMail} from './availability-mailer.js';
 import { curate, normalizeMetadata } from './core.js';
 import { sendGmailNotification } from './gmail-mailer.js';
 const cors = {'Access-Control-Allow-Origin':'https://sighteller.github.io','Access-Control-Allow-Headers':'content-type,authorization,apikey','Access-Control-Allow-Methods':'POST,OPTIONS'};
@@ -52,7 +53,7 @@ Deno.serve(async req=>{
       const rows=await remote('cover_candidates?select='+coverFields+'&title_id=eq.'+payload.titleId+'&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.asc&limit=24');
       return reply({candidates:rows});
     }
-    if(!['search','candidates','import','saveCover','request'].includes(action))return reply({error:'Unknown action'},400);
+    if(!['search','candidates','import','saveCover','request','requestJellyfin'].includes(action))return reply({error:'Unknown action'},400);
     checkRate(req);
     if(action==='search'){
       const q=String(payload.query||'').trim(),page=Number(payload.page||1);
@@ -88,6 +89,13 @@ Deno.serve(async req=>{
       await remote('cover_candidates?title_id=is.null&expires_at=lt.'+encodeURIComponent(new Date().toISOString()),{method:'DELETE'});
       const rows=selected.length?await remote('cover_candidates'+(title?'?on_conflict=title_id,url':''),{method:'POST',headers:{Prefer:'return=representation'+(title?',resolution=merge-duplicates':'')},body:JSON.stringify(selected.map(c=>({...c,tmdb_id:id,media_type:type,metadata,created_by:null,title_id:title?.id||null,expires_at:new Date(Date.now()+(title?365:1)*86400000).toISOString()})))}):[];
       return reply({metadata,candidates:rows,warnings,identificationId});
+    }
+    if(action==='requestJellyfin'){
+      checkFilmRequestRate(req);
+      if(!Number.isInteger(payload.tmdbId)||payload.tmdbId<=0||!['movie','series'].includes(payload.mediaType)||!['film','animation'].includes(payload.category)||!Array.isArray(payload.platformIds)||payload.platformIds.length>5||!payload.platformIds.every(validId)||(payload.candidateId&&!validId(payload.candidateId)))throw new HttpError(400,'Richiesta Jellyfin non valida.');
+      const saved=await remote('rpc/request_jellyfin_curated_title',{method:'POST',body:JSON.stringify({provider_id:payload.tmdbId,provider_type:payload.mediaType,candidate_id:payload.candidateId||null,title_category:payload.category,platform_ids:payload.platformIds})});
+      if(saved.mailId)await flushAvailabilityMail((name:string,p:any)=>remote('rpc/'+name,{method:'POST',body:JSON.stringify(p)}),saved.mailId).catch(()=>{});
+      return reply({titleId:saved.titleId,created:saved.created,alreadyAvailable:saved.alreadyAvailable||false,alreadyRequested:saved.alreadyRequested||false,notification:saved.mailId?'queued':null});
     }
     if(!validId(payload.candidateId))throw new HttpError(400,'Scegli una copertina.');
     if(action==='saveCover'){

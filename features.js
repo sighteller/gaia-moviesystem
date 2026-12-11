@@ -1,14 +1,15 @@
 import { curator,esc,safeImage } from './curator-client.js?v=20261001i';
-let config={},covers=[],selectedCover=null,searchPage=1,lastQuery='',totalPages=1,renderVersion=0;
+let config={},covers=[],selectedCover=null,searchPage=1,lastQuery='',totalPages=1,renderVersion=0,selectedIdentity=null;
 export function initFeatures({app,state,loadData,startSession,call,deviceId,topbar}) {
   const shell=body=>`<div class="shell">${topbar()}<section class="curator">${body}</section></div>`;
   const importHint='Seleziona una copertina tra le varie opzioni';
   function updateImportButton(form){
     if(!form)return;const b=form.querySelector('#import-button');if(!b)return;
-    const requested=form.querySelector('[name="request-film"]').checked;
-    const reason=b.dataset.duplicate?'Titolo già presente nel catalogo.':requested?(!selectedCover&&!covers[0]?'Nessuna copertina automatica disponibile per questo titolo.':''):!selectedCover?importHint:!form.querySelector('[name="platform"]:checked')?'Seleziona almeno una piattaforma.':'';
-    b.disabled=!!b.dataset.duplicate;b.setAttribute('aria-disabled',String(!!reason));b.title=reason;
-    b.textContent=b.dataset.duplicate?'Già nel catalogo':requested?'Richiedi film':'Aggiungi al catalogo';
+    const requested=form.querySelector('[name="request-film"]').checked,jellyfin=form.querySelector('[name="request-jellyfin"]').checked;
+    const duplicate=!!b.dataset.duplicate,available=!!b.dataset.jellyfinAvailable;
+    const reason=jellyfin&&available?'Il titolo è già disponibile su Jellyfin.':duplicate&&!jellyfin?'Titolo già presente: puoi richiederlo per Jellyfin.':(requested||jellyfin)?(!duplicate&&!selectedCover&&!covers[0]?'Nessuna copertina automatica disponibile per questo titolo.':''):!selectedCover?importHint:!form.querySelector('[name="platform"]:checked')?'Seleziona almeno una piattaforma.':'';
+    b.disabled=duplicate&&!jellyfin||jellyfin&&available;b.setAttribute('aria-disabled',String(!!reason));b.title=reason;
+    b.textContent=jellyfin?'Richiedi per Jellyfin':duplicate?'Già nel catalogo':requested?'Richiedi film':'Aggiungi al catalogo';
     b.dataset.reason=reason;const hint=form.querySelector('#import-hint');if(hint)hint.textContent='';
   }
   const message=(text,error=false)=>{const el=app.querySelector('#feature-message');if(el){el.textContent=text;el.classList.toggle('error',error);}};
@@ -30,9 +31,10 @@ export function initFeatures({app,state,loadData,startSession,call,deviceId,topb
     const version=++renderVersion;selectedCover=null;
     app.innerHTML=shell('<h1>Scegli la copertina</h1><p id="feature-message" role="status">Recupero immagini…</p>');
     const d=await curator('candidates',{tmdbId:x.tmdb_id,mediaType:x.media_type});if(version!==renderVersion||!app.querySelector('.curator'))return;covers=d.candidates;
-    const duplicate=state.titles.some(t=>t.tmdb_id===x.tmdb_id&&t.media_type===x.media_type);
+    selectedIdentity=x;const existing=state.titles.find(t=>t.tmdb_id===x.tmdb_id&&t.media_type===x.media_type),duplicate=!!existing;
+    const jellyfinAvailable=!!existing&&state.links.some(l=>l.title_id===existing.id&&l.active!==false&&state.platforms.find(p=>p.id===l.platform_id)?.slug==='jellyfin');
     const main=d.metadata.poster_url||covers[0]?.url;
-    app.innerHTML=shell(`<h1>${esc(d.metadata.name)}</h1><div class="new-title-layout"><div class="poster-column"><div class="poster-wrap">${main?`<img src="${safeImage(main)}" alt="${esc(d.metadata.name)}">`:''}</div><div class="cover-thumbnails" aria-label="Copertine alternative">${covers.map((c,i)=>`<button class="cover-thumb" data-new-cover="${esc(c.id)}" aria-label="Copertina alternativa ${i+1}" aria-pressed="false"><img src="${safeImage(c.preview_url)}" alt="" loading="lazy"></button>`).join('')}</div></div><div><p>${x.media_type==='series'?'Serie TV':'Film'} · ${esc(d.metadata.release_year||'Anno sconosciuto')}</p><p>${esc(d.metadata.overview)}</p><p id="feature-message" role="status">${duplicate?'Titolo già presente nel catalogo.':covers.length?'Clicca una delle cover sotto l’immagine principale per sceglierla.':'Nessuna cover soddisfa i requisiti di qualità.'}</p><form id="title-import"><label>Categoria<select name="category"><option value="film" ${d.metadata.genres.some(g=>g.id===16)?'':'selected'}>Film</option><option value="animation" ${d.metadata.genres.some(g=>g.id===16)?'selected':''}>Animazione</option></select></label><fieldset data-availability><legend>Dove è disponibile?</legend><p class="hint">Conferma tu la disponibilità sulle piattaforme.</p>${state.platforms.map(p=>`<label class="checkbox"><input name="platform" type="checkbox" value="${esc(p.id)}">${esc(p.name)}</label>`).join('')}</fieldset><fieldset class="request-title-section"><legend>Richiedi film</legend><label class="checkbox"><input name="request-film" type="checkbox">Questo titolo non è disponibile: voglio richiederlo</label><p class="hint">Apparirà in cima al catalogo. Non serve scegliere una copertina: useremo automaticamente quella disponibile.</p></fieldset><button class="primary" id="import-button" aria-describedby="import-hint" ${duplicate?'data-duplicate="true" disabled':''}>${duplicate?'Già nel catalogo':'Aggiungi al catalogo'}</button><p id="import-hint" class="import-hint" role="status" aria-live="polite"></p>${duplicate?'<p>Questo titolo è già nel catalogo e non può essere aggiunto di nuovo. <a href="disponibilita.html">Apri il catalogo</a></p>':''}</form><button class="ghost-btn" data-feature="back-search">Cerca un altro titolo</button></div></div><p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB.</p><a href="https://www.themoviedb.org/" target="_blank" rel="noopener"><img class="tmdb-logo" src="https://files.readme.io/29c6fee-blue_short.svg" alt="TMDb"></a>`);
+    app.innerHTML=shell(`<h1>${esc(d.metadata.name)}</h1><div class="new-title-layout"><div class="poster-column"><div class="poster-wrap">${main?`<img src="${safeImage(main)}" alt="${esc(d.metadata.name)}">`:''}</div><div class="cover-thumbnails" aria-label="Copertine alternative">${covers.map((c,i)=>`<button class="cover-thumb" data-new-cover="${esc(c.id)}" aria-label="Copertina alternativa ${i+1}" aria-pressed="false"><img src="${safeImage(c.preview_url)}" alt="" loading="lazy"></button>`).join('')}</div></div><div><p>${x.media_type==='series'?'Serie TV':'Film'} · ${esc(d.metadata.release_year||'Anno sconosciuto')}</p><p>${esc(d.metadata.overview)}</p><p id="feature-message" role="status">${duplicate?'Titolo già presente nel catalogo.':covers.length?'Clicca una delle cover sotto l’immagine principale per sceglierla.':'Nessuna cover soddisfa i requisiti di qualità.'}</p><form id="title-import"><label>Categoria<select name="category"><option value="film" ${d.metadata.genres.some(g=>g.id===16)?'':'selected'}>Film</option><option value="animation" ${d.metadata.genres.some(g=>g.id===16)?'selected':''}>Animazione</option></select></label><fieldset data-availability><legend>Dove è disponibile?</legend><p class="hint">Conferma tu la disponibilità sulle piattaforme.</p>${state.platforms.map(p=>`<label class="checkbox"><input name="platform" type="checkbox" value="${esc(p.id)}">${esc(p.name)}</label>`).join('')}</fieldset><fieldset class="request-title-section"><legend>Richiedi film</legend><label class="checkbox"><input name="request-film" type="checkbox">Questo titolo non è disponibile: voglio richiederlo</label><p class="hint">Apparirà in cima al catalogo. Non serve scegliere una copertina: useremo automaticamente quella disponibile.</p></fieldset><fieldset class="request-title-section"><legend>Richiedi per Jellyfin</legend><label class="checkbox"><input name="request-jellyfin" type="checkbox" ${jellyfinAvailable?'disabled':''}>Voglio questo titolo anche nella libreria Jellyfin</label><p class="hint">${jellyfinAvailable?'È già disponibile su Jellyfin.':'Puoi richiederlo anche se disponibile altrove. Le altre piattaforme restano disponibili; non serve scegliere una copertina.'}</p></fieldset><button class="primary" id="import-button" ${jellyfinAvailable?'data-jellyfin-available="true"':''} aria-describedby="import-hint" ${duplicate?'data-duplicate="true" disabled':''}>${duplicate?'Già nel catalogo':'Aggiungi al catalogo'}</button><p id="import-hint" class="import-hint" role="status" aria-live="polite"></p>${duplicate?'<p>Questo titolo è già nel catalogo. Puoi richiederlo per Jellyfin senza aggiungerne una copia. <a href="disponibilita.html">Apri il catalogo</a></p>':''}</form><button class="ghost-btn" data-feature="back-search">Cerca un altro titolo</button></div></div><p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB.</p><a href="https://www.themoviedb.org/" target="_blank" rel="noopener"><img class="tmdb-logo" src="https://files.readme.io/29c6fee-blue_short.svg" alt="TMDb"></a>`);
     updateImportButton(app.querySelector('#title-import'));
   }
   async function discover(){
@@ -60,10 +62,11 @@ export function initFeatures({app,state,loadData,startSession,call,deviceId,topb
   });
   app.addEventListener('change',e=>{
     const form=e.target.closest('#title-import');if(!form)return;
-    if(e.target.name==='request-film'){
-      const requested=e.target.checked;
+    if(['request-film','request-jellyfin'].includes(e.target.name)){
+      if(e.target.checked)form.querySelector('[name="'+(e.target.name==='request-film'?'request-jellyfin':'request-film')+'"]').checked=false;
+      const requested=form.querySelector('[name="request-film"]').checked,jellyfin=form.querySelector('[name="request-jellyfin"]').checked;
       form.querySelector('[data-availability]').hidden=requested;
-      form.querySelectorAll('[name="platform"]').forEach(x=>{x.disabled=requested;});
+      form.querySelectorAll('[name="platform"]').forEach(x=>{x.disabled=requested||(jellyfin&&(!!form.querySelector('#import-button').dataset.duplicate||state.platforms.find(p=>p.id===x.value)?.slug==='jellyfin'));});
     }
     updateImportButton(form);
   });
@@ -77,7 +80,11 @@ export function initFeatures({app,state,loadData,startSession,call,deviceId,topb
     try{
       if(form.id==='title-search')await search(String(data.get('query')).trim());
       else{
-        const platformIds=data.getAll('platform'),requested=data.has('request-film');
+        const platformIds=data.getAll('platform'),requested=data.has('request-film'),jellyfin=data.has('request-jellyfin');
+        if(jellyfin){
+          const result=await curator('requestJellyfin',{tmdbId:selectedIdentity.tmdb_id,mediaType:selectedIdentity.media_type,candidateId:selectedCover||covers[0]?.id||null,category:data.get('category'),platformIds});
+          await loadData();app.innerHTML=shell('<h1>'+ (result.alreadyAvailable?'Già su Jellyfin':result.alreadyRequested?'Già richiesto per Jellyfin':'Richiesta Jellyfin salvata')+'</h1><p>'+ (result.alreadyAvailable?'Il titolo è già nella libreria Jellyfin.':'Le disponibilità sulle altre piattaforme restano invariate. Trovi la richiesta nel catalogo, nel filtro Richieste.')+'</p><a href="disponibilita.html?filter=requested">Apri le richieste</a><button class="primary" data-action="add-title">Cerca un altro titolo</button>');return;
+        }
         const candidateId=selectedCover||(requested?covers[0]?.id:null);
         if(!candidateId)throw new Error(requested?'Nessuna copertina automatica disponibile per questo titolo.':importHint);
         if(!requested&&!platformIds.length)throw new Error('Seleziona almeno una piattaforma.');

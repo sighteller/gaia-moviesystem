@@ -49,8 +49,8 @@ export function catalogEntries(titles, { query = '', filter = 'active', dirtyIds
   const matchesFilter = title => filter === 'all' ||
     filter === 'active' && isActive(title) ||
     filter === 'unidentified' && title.active && !title.tmdb_id && !title.manually_identified && !title.series_id ||
-    filter === 'requested' && title.request_status === 'pending' ||
-    filter === 'rejected' && title.request_status === 'rejected' ||
+    filter === 'requested' && (title.request_status === 'pending' || title.jellyfin_request_status === 'pending') ||
+    filter === 'rejected' && (title.request_status === 'rejected' || title.jellyfin_request_status === 'rejected') ||
     filter === 'archived' && !title.active && !['pending','rejected'].includes(title.request_status) ||
     filter === 'dirty' && dirtyIds.has(title.id) ||
     filter === 'availability-review' && (dirtyIds.has(title.id) || title.links?.some(l=>l.needs_review && (!reviewPlatformIds || reviewPlatformIds.has(l.platform_id)))) ||
@@ -67,6 +67,6 @@ export function catalogEntries(titles, { query = '', filter = 'active', dirtyIds
     if (!rootHit && !childHits.length) continue;
     entries.push({ title, children: rootHit ? children : childHits });
   }
-  entries.sort((a,b) => Number(b.title.request_status==='pending')-Number(a.title.request_status==='pending') || (a.title.request_status==='pending'&&b.title.request_status==='pending'?String(b.title.requested_at).localeCompare(String(a.title.requested_at)):a.title.name.localeCompare(b.title.name,'it')));
+  entries.sort((a,b) => Number(b.title.request_status==='pending'||b.title.jellyfin_request_status==='pending')-Number(a.title.request_status==='pending'||a.title.jellyfin_request_status==='pending') || (a.title.request_status==='pending'&&b.title.request_status==='pending'?String(b.title.requested_at).localeCompare(String(a.title.requested_at)):a.title.name.localeCompare(b.title.name,'it')));
   return { entries, index };
 }
