@@ -1,9 +1,10 @@
+import {initLinkProblems,reportLinkButton} from './link-problems.js?v=20261211availability';
 import {isConfirmKey} from './remote-input.js?v=20261211';
 import {createSelectionAudio} from './selection-audio.js?v=20261205alerts';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
-import {initViewing} from './viewing.js?v=20261211';
-import {initMenuKeyboard} from './menu-keyboard.js?v=20261211';
+import {initViewing} from './viewing.js?v=20261211availability';
+import {initMenuKeyboard} from './menu-keyboard.js?v=20261211availability';
 import {initCameraMode} from './camera-mode.js?v=20261205alerts';
 import {initStatistics} from './statistics.js?v=20261112rankings';
 import {initCatalogSearch} from './catalog-search.js?v=20261211';
@@ -137,6 +138,7 @@ function homeCarousel(){
 
 function renderIntro(){
   choiceAlertAudio.stop();
+  if(state.platformRetry){linkProblems.showRetry(state.platformRetry);return;}
   if(viewingController.isActive()){viewingController.show();return;}
   menuKeyboard.reset();
   refreshHomeRanking();
@@ -341,7 +343,7 @@ function renderPlatformSummary(mode,savedPlatform=null,announce=true){
   const t=currentTitle();const ps=availablePlatformsForTitle(t);const count=state.consultation.titleIds.length;
   const link=savedPlatform?state.links.find(l=>l.title_id===t.id&&l.platform_id===savedPlatform.id):null;
   const url=platformUrl(link?.url);
-  app.innerHTML=`<div class="shell">${topbar()}<div class="hero-center"><div class="empty choice-result"><h2 class="choice-message">${choiceMessageHtml(count)}</h2><p class="quote-attribution">${escapeHtml(t.name)}</p><h3>Dove lo guardiamo?</h3><div class="platform-list">${ps.map((p,i)=>{const href=platformUrl(state.links.find(l=>l.title_id===t.id&&l.platform_id===p.id)?.url);const chosen=savedPlatform?.id===p.id;const label=`${escapeHtml(p.name)} <kbd>${i+1}</kbd>`;return href&&(!savedPlatform||chosen)?`<a class="platform-option ${chosen?'selected':''}" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none" data-choice-platform="${p.id}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`:`<button class="platform-option ${chosen?'selected':''}" data-choice-platform="${p.id}" ${savedPlatform?'disabled':''}>${label}</button>`;}).join('')}</div><p class="choice-status" role="status"></p>${savedPlatform&&!url?'<p>Il collegamento diretto a questa piattaforma non è ancora configurato.</p>':''}<button class="ghost-btn" data-action="home">Torna a Gaia</button></div></div></div>`;
+  app.innerHTML=`<div class="shell">${topbar()}<div class="hero-center"><div class="empty choice-result"><h2 class="choice-message">${choiceMessageHtml(count)}</h2><p class="quote-attribution">${escapeHtml(t.name)}</p><h3>Dove lo guardiamo?</h3>${!ps.length?'<p>Nessun collegamento disponibile per questo titolo.</p>':''}<div class="platform-list">${ps.map((p,i)=>{const href=platformUrl(state.links.find(l=>l.title_id===t.id&&l.platform_id===p.id)?.url);const chosen=savedPlatform?.id===p.id;const label=`${escapeHtml(p.name)} <kbd>${i+1}</kbd>`;const report=href?reportLinkButton(t.id,p.id,'',state.session?.id||''):'';return href&&(!savedPlatform||chosen)?`<div class="platform-choice"><a class="platform-option ${chosen?'selected':''}" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none" data-choice-platform="${p.id}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>${report}</div>`:`<button class="platform-option ${chosen?'selected':''}" data-choice-platform="${p.id}" ${savedPlatform?'disabled':''}>${label}</button>`;}).join('')}</div><p class="choice-status" role="status"></p>${savedPlatform&&!url?'<p>Il collegamento diretto a questa piattaforma non è ancora configurato.</p>':''}<button class="ghost-btn" data-action="home">Torna a Gaia</button></div></div></div>`;
   if(announce)selectionAudio.speak('Dove lo guardiamo?');
 }
 
@@ -501,7 +503,7 @@ document.addEventListener('keydown', async e => {
   }
 });
 
-const viewingController=initViewing({app,state,call,deviceId,topbar,onHome:()=>{menuKeyboard.reset();renderIntro();}});
+const viewingController=initViewing({app,state,call,deviceId,topbar,onPlatformRetry:retry=>linkProblems.showRetry(retry),onHome:()=>{menuKeyboard.reset();renderIntro();}});
 const menuKeyboard=initMenuKeyboard({app,state,syncFilters:()=>{syncFilterIndicator();const mute=app.querySelector('[data-action="mute"]');if(mute)mute.outerHTML=muteButton();}});
 initCatalogSearch({app,state,topbar,startSession,reload:loadData});
 function cameraContext(){
@@ -530,6 +532,14 @@ const cameraMode=initCameraMode({
   onCancel:context=>{if(context?.kind==='movie'&&cameraContext()?.key===context.key&&app.querySelector('.movie-stage[data-confirming]'))cancelConfirm();},
   onManageModel:renderSettings,
   onStop:clearCameraHighlight
+});
+const linkProblems=initLinkProblems({app,state,call,deviceId,topbar,loadData,
+ onReported:async result=>{
+  if(result.selectionId){await viewingController.refresh();if(!state.platformRetry)linkProblems.showRetry({id:result.selectionId,titleId:result.titleId});}
+  else renderPlatformSummary(state.pendingMode||'unlimited',null,false);
+ },
+ onRetryStarted:()=>viewingController.refresh(true),
+ onHome:()=>{menuKeyboard.reset();renderIntro();}
 });
 initFeatures({ app, state, loadData, renderCategories, startSession, call, deviceId, topbar });
 document.addEventListener('gaia-render-movie', renderMovie);

@@ -1,3 +1,4 @@
+import {flushAvailabilityMail} from './availability-mailer.js';
 import {createCentralHandler} from './central.js';
 
 const cors = {
@@ -39,12 +40,32 @@ async function serviceRpc(name,payload){
 }
 const central=createCentralHandler({catalog:catalogData,rpc:serviceRpc});
 
+const reportRates=new Map();
+function allowReport(req){
+ const ip=req.headers.get('x-forwarded-for')?.split(',')[0]||'shared',now=Date.now();
+ let b=reportRates.get(ip);if(!b||now-b.at>600000){b={at:now,n:0};reportRates.set(ip,b);}
+ if(reportRates.size>2000)for(const[k,v]of reportRates)if(now-v.at>600000)reportRates.delete(k);
+ return ++b.n<=10;
+}
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return response({ error: "Method not allowed" }, 405);
 
   try {
     const { action, payload = {} } = await req.json();
+    if(action==='reportLink'||action==='switchPlatform'||action==='abandonPlatformRetry'){
+      const valid=x=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x||'');
+      if(!valid(payload.deviceId))return response({error:'Dispositivo non valido'},400);
+      if(action==='reportLink'){
+        if(!allowReport(req))return response({error:'Troppe segnalazioni. Riprova tra qualche minuto.'},429);
+        if(!valid(payload.titleId)||!valid(payload.platformId)||!valid(payload.requestId)||!['unavailable','broken'].includes(payload.reason)||typeof payload.expectedUrl!=='string'||payload.expectedUrl.length>2000||(!valid(payload.selectionId)&&!valid(payload.sessionId)))return response({error:'Segnalazione non valida'},400);
+        const result=await serviceRpc('gaia_report_link',{target_device:payload.deviceId,target_title:payload.titleId,target_platform:payload.platformId,problem:payload.reason,expected_url:payload.expectedUrl,request_id:payload.requestId,target_selection:payload.selectionId||null,target_session:payload.sessionId||null});
+        let notification='pending';try{await flushAvailabilityMail(serviceRpc,result.reportId);notification='processed'}catch{}
+        return response({...result,notification});
+      }
+      if(!valid(payload.selectionId)||(action==='switchPlatform'&&!valid(payload.platformId)))return response({error:'Visione non valida'},400);
+      return response(await serviceRpc('gaia_retry_platform',{target_device:payload.deviceId,target_selection:payload.selectionId,new_platform:action==='switchPlatform'?payload.platformId:null}));
+    }
     if(action==='recommendationStats')return response({error:'Historical statistics are private'},403);
     if(String(action).startsWith('recommendation')||(action==='finalize'&&payload.central===true)){
       const result=await central(action,payload);

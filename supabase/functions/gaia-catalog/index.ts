@@ -29,7 +29,7 @@ Deno.serve(async req=>{
   const restructuring=action==="saveCatalog"&&Array.isArray(payload.changes)&&payload.changes.some(c=>c.structure);
   const identifying=action==="saveCatalog"&&Array.isArray(payload.changes)&&payload.changes.some(c=>c.identification);
   const path=action==="catalogEditor"?"gaia_catalog_editor":audioChanging?"gaia_save_audio_catalog":restructuring?"gaia_save_structured_catalog":identifying?"gaia_save_identified_catalog":"gaia_save_catalog";
-  const service=(identifying||restructuring||audioChanging)?Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'):null;
+  const service=action==='saveCatalog'?Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'):null;
   if((identifying||restructuring)&&!service)return reply({error:'Associazione TMDb temporaneamente non disponibile'},503);
   const headers=service?{apikey:service,Authorization:'Bearer '+service,"Content-Type":"application/json"}:{apikey:key,"Content-Type":"application/json"};
   const r=await fetch(base+"/rpc/"+path,{method:"POST",headers,body:JSON.stringify(action==="catalogEditor"?{}:{changes:payload.changes})});

@@ -29,10 +29,11 @@ function doPost(e){
  var lock=null;
  try{
   var body=e&&e.postData&&e.postData.contents;
-  if(typeof body!=='string'||body.length>4000)return json_({ok:false,error:'Richiesta non valida.'});
+  if(typeof body!=='string'||body.length>16000)return json_({ok:false,error:'Richiesta non valida.'});
   var request=JSON.parse(body),p=request.payload,secret=PropertiesService.getScriptProperties().getProperty('GAIA_MAIL_SECRET');
-  if(!Array.isArray(p)||p.length!==4||p[0]!==1||typeof p[1]!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p[1])||typeof p[2]!=='string'||!p[2].trim()||p[2].length>300||!Number.isSafeInteger(p[3])||typeof secret!=='string'||!/^[a-f0-9]{64}$/i.test(secret))return json_({ok:false,error:'Richiesta non valida.'});
-  var age=Math.floor(Date.now()/1000)-p[3];
+  var rich=Array.isArray(p)&&p[0]===2,at=Array.isArray(p)?p[rich?4:3]:null;
+  if(!Array.isArray(p)||(rich?p.length!==5:p.length!==4||p[0]!==1)||typeof p[1]!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p[1])||typeof p[2]!=='string'||!p[2].trim()||p[2].length>(rich?200:300)||(rich&&(typeof p[3]!=='string'||!p[3].trim()||p[3].length>10000))||!Number.isSafeInteger(at)||typeof secret!=='string'||!/^[a-f0-9]{64}$/i.test(secret))return json_({ok:false,error:'Richiesta non valida.'});
+  var age=Math.floor(Date.now()/1000)-at;
   if(age>300||age< -60||!same_(signature_(p,secret),request.signature))return json_({ok:false,error:'Richiesta non autorizzata.'});
   var c=configuration_();
   lock=LockService.getScriptLock();
@@ -40,7 +41,7 @@ function doPost(e){
   var ledgerKey='GAIA_SENT_'+p[1].toLowerCase();
   if(c.properties.getProperty(ledgerKey))return json_({ok:true,duplicate:true});
   if(MailApp.getRemainingDailyQuota()<1)return json_({ok:false,error:'Quota giornaliera terminata.'});
-  MailApp.sendEmail({to:c.recipient,subject:'Gaia: nuovo titolo richiesto',body:'È stato richiesto: '+p[2]+'\n\nApri il catalogo: https://sighteller.github.io/gaia-moviesystem/disponibilita.html',name:'Gaia | Movie System'});
+  MailApp.sendEmail({to:c.recipient,subject:rich?p[2]:'Gaia: nuovo titolo richiesto',body:rich?p[3]:'È stato richiesto: '+p[2]+'\n\nApri il catalogo: https://sighteller.github.io/gaia-moviesystem/disponibilita.html',name:'Gaia | Movie System'});
   c.properties.setProperty(ledgerKey,String(Date.now()));
   return json_({ok:true,duplicate:false});
  }catch(error){return json_({ok:false,error:'Notifica non inviata. Verificare autorizzazione e configurazione.'});}

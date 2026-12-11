@@ -362,3 +362,12 @@ kbd { font:500 13px Inter,sans-serif; display:inline-grid; place-items:center; m
   50%,70% { transform:translateX(65%) rotateY(-45deg) scale(.75); opacity:0; z-index:1; }
   75%,95% { transform:translateX(-55%) rotateY(35deg) scale(.86); opacity:1; z-index:3; }
 }
+
+/* Link reports intentionally remain red, including keyboard focus and hover. */
+.danger-btn{background:#511e24;color:#fff0f0;border:1px solid #e76d7d;border-radius:12px;padding:12px 16px;font:inherit;font-weight:600;cursor:pointer}
+.danger-btn:hover,.danger-btn:focus-visible{background:#a02f3f;color:white;border-color:#ff93a1;outline-color:#ff93a1}
+.danger-btn:disabled{opacity:.55;cursor:wait}
+.platform-choice{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+.report-link{font-size:.875rem}
+.report-reasons{display:flex;flex-direction:column;gap:12px;margin:20px 0}
+.platform-retry-screen h1{font-size:clamp(32px,5vw,64px)}

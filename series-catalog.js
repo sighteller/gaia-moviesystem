@@ -53,6 +53,7 @@ export function catalogEntries(titles, { query = '', filter = 'active', dirtyIds
     filter === 'rejected' && title.request_status === 'rejected' ||
     filter === 'archived' && !title.active && !['pending','rejected'].includes(title.request_status) ||
     filter === 'dirty' && dirtyIds.has(title.id) ||
+    filter === 'availability-review' && title.links?.some(l=>l.needs_review) ||
     filter === 'no-audio' && isActive(title) && !title.audio_url ||
     filter === 'no-quote' && isActive(title) && !title.quote_override?.text;
   const entries = [];

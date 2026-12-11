@@ -1,0 +1,34 @@
+begin;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+do $$
+declare t uuid;p uuid;p2 uuid;d uuid:=gen_random_uuid();s uuid:=gen_random_uuid();v uuid;report_id uuid:=gen_random_uuid();r jsonb;before_url text;selected_stamp timestamptz;count_before int;subject_name text:='gaia-verification-link-'||gen_random_uuid();epoch_id uuid;
+begin
+ select active_epoch into strict epoch_id from gaia_private.recommendation_profiles where subject='gaia-verification-20261007';
+ insert into gaia_private.recommendation_profiles(subject,active_epoch) values(subject_name,epoch_id);
+ insert into gaia_private.recommendation_devices(device_id,subject) values(d,subject_name);
+ select l.title_id into strict t from public.title_platforms l join public.titles x on x.id=l.title_id where l.active and l.url is not null and x.media_type='movie' and x.runtime_minutes>0 group by l.title_id having count(*)>=2 limit 1;
+ select platform_id,url into p,before_url from public.title_platforms where title_id=t and active and url is not null order by platform_id limit 1;
+ select platform_id into p2 from public.title_platforms where title_id=t and active and url is not null and platform_id<>p order by platform_id limit 1;
+ insert into public.sessions(id,device_id,category,enabled_platform_ids,current_title_id,status) values(s,d,'film',array[p,p2],t,'completed');
+ insert into public.selections(session_id,device_id,title_id,platform_id,selection_mode) values(s,d,t,p,'unlimited') returning id,selected_at into v,selected_stamp;
+ r:=public.gaia_report_link(d,t,p,'unavailable',before_url,report_id,v,s);
+ if (select url is distinct from before_url or active or availability_status<>'unavailable' from public.title_platforms where title_id=t and platform_id=p) then raise exception 'Reported link not retained and hidden';end if;
+ if not exists(select 1 from jsonb_array_elements(r->'alternatives') a where a->>'platformId'=p2::text) then raise exception 'Alternative missing';end if;
+ r:=public.gaia_viewing_state(d);
+ if r->'platformRetry'->>'id'<>v::text or r->'viewing'<>'null'::jsonb then raise exception 'Retry not restored';end if;
+ perform public.gaia_report_link(d,t,p,'unavailable',before_url,report_id,v,s);
+ if (select count(*) from gaia_private.availability_mail where id=report_id)<>1 then raise exception 'Duplicate mail';end if;
+ perform public.gaia_retry_platform(d,v,p2);
+ if (select count(*) from public.selections where session_id=s)<>1 then raise exception 'Choice duplicated';end if;
+ if (select platform_id<>p2 or selected_at<>selected_stamp or wrong_choice or awaiting_platform or playback_started_at is null from public.selections where id=v) then raise exception 'Retry changed choice or penalty';end if;
+ r:=public.gaia_viewing_state(d);
+ if r->'viewing'->>'id'<>v::text then raise exception 'Playback not resumed';end if;
+ select url into before_url from public.title_platforms where title_id=t and platform_id=p2;
+ perform public.gaia_report_link(d,t,p2,'broken',before_url,gen_random_uuid(),v,s);
+ if (select url<>before_url or active or not needs_review or availability_status<>'broken' from public.title_platforms where title_id=t and platform_id=p2) then raise exception 'Broken link state wrong';end if;
+ perform public.gaia_retry_platform(d,v,null);
+ if (select wrong_choice or viewing_dismissed_at is null from public.selections where id=v) then raise exception 'Technical abandonment penalized';end if;
+ if has_function_privilege('anon','public.gaia_availability_tasks(text,jsonb)','execute') or has_function_privilege('anon','public.gaia_report_link(uuid,uuid,uuid,text,text,uuid,uuid,uuid)','execute') then raise exception 'Private operation exposed';end if;
+end $$;
+rollback;
