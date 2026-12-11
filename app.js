@@ -1,13 +1,13 @@
-import {initLinkProblems,reportLinkButton} from './link-problems.js?v=20261211remote';
-import {isConfirmKey,mountRemoteSettings} from './remote-input.js?v=20261211remote';
+import {initLinkProblems,reportLinkButton} from './link-problems.js?v=20261211remote179';
+import {isConfirmKey,mountRemoteSettings} from './remote-input.js?v=20261211remote179';
 import {createSelectionAudio} from './selection-audio.js?v=20261205alerts';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
 import {initViewing} from './viewing.js?v=20261211availability';
-import {initMenuKeyboard} from './menu-keyboard.js?v=20261211remote';
+import {initMenuKeyboard} from './menu-keyboard.js?v=20261211remote179';
 import {initCameraMode} from './camera-mode.js?v=20261205alerts';
 import {initStatistics} from './statistics.js?v=20261112rankings';
-import {initCatalogSearch} from './catalog-search.js?v=20261211remote';
+import {initCatalogSearch} from './catalog-search.js?v=20261211remote179';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
 import {buildSeriesIndex} from './series-catalog.js?v=20261004series';
 import { effectiveQuote, standardQuote } from './title-quotes.js?v=20261120audioquotes';

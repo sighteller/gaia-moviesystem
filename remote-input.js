@@ -14,8 +14,8 @@ export function matchesRemoteKey(event,saved){
 }
 export function isConfirmKey(event){
  if(event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return false;
- return ['Enter','NumpadEnter','Select','Accept','OK','DPadCenter','DPAD_CENTER',' '].includes(event.key)||
- ['Enter','NumpadEnter','Space'].includes(event.code)||[13,23].includes(event.keyCode||event.which)||
+ return ['Enter','NumpadEnter','Select','Accept','OK','DPadCenter','DPAD_CENTER','MediaPlayPause',' '].includes(event.key)||
+ ['Enter','NumpadEnter','Space','MediaPlayPause'].includes(event.code)||[13,23,179].includes(event.keyCode||event.which)||
  (['Unidentified','',undefined].includes(event.key)&&[66].includes(event.keyCode||event.which))||
  matchesRemoteKey(event,binding());
 }
@@ -34,7 +34,7 @@ export function mountRemoteSettings(root){
  if(!root)return;
  root.innerHTML='<h3>Telecomando</h3><p>Se il tasto centrale non conferma, associa il suo codice su questo dispositivo.</p><button class="ghost-btn" type="button" data-remote-learn>Rileva tasto centrale</button> <button class="ghost-btn" type="button" data-remote-reset>Ripristina</button><p data-remote-status role="status"></p><button class="ghost-btn" type="button" data-remote-save hidden>Salva tasto centrale</button>';
  const status=root.querySelector('[data-remote-status]'),save=root.querySelector('[data-remote-save]');let candidate=null;
- const initial=()=>{status.textContent=binding()?'Tasto centrale personalizzato attivo su questo dispositivo.':'Sono attivi i codici standard Invio, OK e selezione.';};
+ const initial=()=>{status.textContent=binding()?'Tasto centrale personalizzato attivo su questo dispositivo.':'Sono attivi Invio, OK e il tasto centrale MediaPlayPause (179).';};
  initial();
  root.querySelector('[data-remote-learn]').addEventListener('click',()=>{
   candidate=null;save.hidden=true;status.textContent='Premi una volta il tasto centrale del telecomando. Poi premi Salva tasto centrale. Esc annulla.';
