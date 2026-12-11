@@ -6,9 +6,11 @@ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 function harness(){
  const titles=Array.from({length:100},(_,i)=>({id:id(i+1),name:'A film '+i,category:'animation',media_type:'movie',runtime_minutes:90}));
  const data={titles,links:titles.map(t=>({title_id:t.id,platform_id:id(999)}))};
- const state={epoch:id(888),revision:0,model:emptyModel(),last:null,sessions:new Map(),choices:[],conflict:false};
+ const state={epoch:id(888),revision:0,model:emptyModel(),last:null,sessions:new Map(),choices:[],conflict:false,blocked:[]};
  let time=Date.parse('2026-10-07T10:00:00Z');
  const rpc=async(name,p)=>{
+  if(name==='gaia_daily_title_blocks')return [...state.blocked];
+  if(name==='gaia_viewing_state')return {lastViewing:null};
   if(name==='gaia_recommendation_imported_seeds')return [{titleId:id(100),days:10,lastDay:'2026-10-06',recentDays:['2026-10-05','2026-10-06']}];
   if(name==='gaia_recommendation_load'){
    const row=state.sessions.get(p.target_session||state.last),owned=row?.device_id===p.target_device;
@@ -68,4 +70,16 @@ test('Rome day recency and bounded initial bonuses',()=>{
 test('badge text and supplied rewind path match references',()=>{
  assert.match(proposalBadge('inspiration'),/>Scopri</);assert.match(proposalBadge('underdog'),/>Ricordo</);
  assert.match(proposalBadge('underdog'),/19.81 19.97/);assert.equal(proposalBadge('regular'),'');
+});
+
+test('daily limits exclude preferred, discovered and next titles across devices',async()=>{
+ const h=harness();h.state.blocked=[id(100)];
+ const r=await h.start(2001);assert.notEqual(r.proposal.titleId,id(100));
+ const ideas=await h.central('recommendationIdeas',{deviceId:id(778),platformIds:[id(999)]});
+ assert.ok(!ideas.ideas.some(t=>t.titleId===id(100)));
+ await assert.rejects(()=>h.central('recommendationStart',{deviceId:id(778),requestId:id(2002),category:'animation',platformIds:[id(999)],preferredId:id(100)}),/Limite giornaliero/);
+ await h.shown(2001,r.proposal.titleId);
+ h.state.blocked.push(r.proposal.titleId);
+ await assert.rejects(()=>h.central('finalize',{central:true,deviceId:id(777),sessionId:id(2001),titleId:r.proposal.titleId,platformId:id(999),mode:'unlimited'}),/Unavailable platform/);
+ const n=await h.next(2001,1);assert.ok(!h.state.blocked.includes(n.proposal.titleId));
 });

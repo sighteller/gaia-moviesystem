@@ -11,6 +11,11 @@ begin
   insert into public.selections(session_id,device_id,title_id,platform_id,selection_mode,selected_at,viewing_status) values(s,d,t,p,'unlimited',clock_timestamp()-sec*interval '1 second','in_progress') returning id into v;
   update public.selections set runtime_seconds=1000,expected_end_at=selected_at+interval '1000 seconds',completion_threshold_at=selected_at+interval '800 seconds' where id=v;
   r:=public.gaia_viewing_state(d);
+  if sec>=1000 then
+   if r->'viewing'<>'null'::jsonb or (select viewing_dismissed_at is null from public.selections where id=v) then raise exception 'Expired viewing not dismissed';end if;
+   if (select viewing_status from public.selections where id=v)<>'presumed_completed' then raise exception 'Expired viewing not completed';end if;
+   continue;
+  end if;
   if r->'viewing'->>'id'<>v::text then raise exception 'Restore failed';end if;
   if (select viewing_status from public.selections where id=v)<>(case when sec>=800 then 'presumed_completed' else 'in_progress' end) then raise exception 'Read threshold failed %',sec;end if;
   perform public.gaia_check_viewing(d);

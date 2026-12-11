@@ -25,13 +25,16 @@ export function createCentralHandler({rpc,catalog,now=()=>Date.now()}){
   if(action==='recommendationVerification'){const x=await rpc('gaia_recommendation_load',{target_device:p.deviceId,target_session:null});if(!String(x.subject).startsWith('gaia-verification-'))throw Object.assign(new Error('Unknown verification device'),{status:403});return {ok:true};}
   if(!cachedCatalog||action==='recommendationStart'||now()-catalogAt>30000){cachedCatalog=await catalog();catalogAt=now();}
   const data=cachedCatalog,index=buildSeriesIndex(data.titles);
-  const rootTitles=data.titles.filter(t=>!index.parents.has(t.id));
+  const allRootTitles=data.titles.filter(t=>!index.parents.has(t.id));
   if(['recommendationStart','recommendationIdeas'].includes(action)&&(!cachedSeeds||now()-seedsAt>30000)){cachedSeeds=await rpc('gaia_recommendation_imported_seeds',{});seedsAt=now();}
   const seeds=cachedSeeds||[];
   const sessionId=action==='recommendationStart'?p.requestId:p.sessionId;
   for(let attempt=0;attempt<5;attempt++){
    const loaded=await rpc('gaia_recommendation_load',{target_device:p.deviceId,target_session:sessionId||null});
    const model=loaded.model;model.mode=loaded.mode;
+   const blocked=new Set(await rpc('gaia_daily_title_blocks',{target_device:p.deviceId}));
+   const rootTitles=allRootTitles.filter(t=>!blocked.has(t.id));
+   if(action==='recommendationStart'&&p.preferredId&&blocked.has(p.preferredId))throw Object.assign(new Error('Limite giornaliero raggiunto'),{status:409});
    if(action==='recommendationIdeas'){
     const allowed=new Set(data.links.filter(l=>p.platformIds?.includes(l.platform_id)).map(l=>l.title_id));
     return {ideas:rootTitles.filter(t=>allowed.has(t.id)).map(t=>({titleId:t.id,score:scoreTitle(t,model,seeds,now()).score})).sort((a,b)=>b.score-a.score).slice(0,20).map(x=>({titleId:x.titleId})),mode:loaded.mode};
@@ -59,17 +62,19 @@ export function createCentralHandler({rpc,catalog,now=()=>Date.now()}){
       if(!model.exposures.some(e=>e.sessionId===sessionId&&e.titleId===p.rejectTitleId))throw Object.assign(new Error('Unshown rejection'),{status:400});
       recordRejection(model,p.rejectTitleId);
      }
-     if(p.position<entries.length){proposal=entries[p.position];position=p.position;}
+     if(p.position<entries.length&&entries.slice(p.position).some(e=>!blocked.has(e.titleId))){position=entries.findIndex((e,i)=>i>=p.position&&!blocked.has(e.titleId));proposal=entries[position];}
      else {
-     if(p.position!==entries.length||entries.some(e=>!model.exposures.some(x=>x.sessionId===sessionId&&x.titleId===e.titleId)))throw Object.assign(new Error('Show the previous card first'),{status:409});
+     if(p.position>entries.length||entries.some(e=>!model.exposures.some(x=>x.sessionId===sessionId&&x.titleId===e.titleId)))throw Object.assign(new Error('Show the previous card first'),{status:409});
      const ids=new Set(model.current.scores.map(s=>s.titleId));
      proposal=nextProposal(model,rootTitles.filter(t=>ids.has(t.id)),now());
-     if(!proposal){proposal=entries[0];position=0;}else position=p.position;
+     if(!proposal){position=entries.findIndex(e=>!blocked.has(e.titleId));proposal=entries[position];}else position=entries.length-1;
+     if(!proposal)return {ok:true,proposal:null};
      }
     }else{
      proposal=entries.find(e=>e.titleId===p.titleId);
      if(!proposal)throw Object.assign(new Error('Unplanned title'),{status:400});
      if(action==='recommendationShown'){
+      if(blocked.has(p.titleId))throw Object.assign(new Error('Limite giornaliero raggiunto'),{status:409});
       recordExposure(model,proposal,now());model._shownTitleId=p.titleId;
       if(p.history){if(p.history.some(id=>!entries.some(e=>e.titleId===id)))throw Object.assign(new Error('Unplanned history'),{status:400});model._navigationHistory=p.history;}
      }else{

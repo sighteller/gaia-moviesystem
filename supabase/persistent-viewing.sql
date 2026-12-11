@@ -18,6 +18,8 @@ begin
  if r.runtime_seconds is not null then
   elapsed:=least(elapsed,r.runtime_seconds);progress:=elapsed::numeric/r.runtime_seconds;
  end if;
+ -- At full duration, dismiss persistently; 80 percent still marks completion without closing early.
+ stop_viewing:=stop_viewing or coalesce(progress>=1,false);
  if stop_viewing then
   update public.selections set watched_seconds=elapsed,watched_fraction=progress,
    viewing_status=case when progress>=0.8 then 'presumed_completed' else 'interrupted' end,

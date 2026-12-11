@@ -32,11 +32,12 @@ async function catalogData(){
  const [titles,platforms,links]=await Promise.all([api('titles?select=*&active=eq.true&order=name.asc'),api('platforms?select=*&active=eq.true&order=name.asc'),api('title_platforms?select=*&active=eq.true')]);
  return {titles,platforms,links};
 }
-const central=createCentralHandler({catalog:catalogData,rpc:async(name,payload)=>{
+async function serviceRpc(name,payload){
  const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
  if(!key)throw new Error('Central recommendations unavailable');
  return await api('rpc/'+name,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key},body:JSON.stringify(payload)});
-}});
+}
+const central=createCentralHandler({catalog:catalogData,rpc:serviceRpc});
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -53,12 +54,9 @@ Deno.serve(async (req) => {
     }
 
     if (action === "catalog") {
-      const [titles, platforms, links] = await Promise.all([
-        api("titles?select=*&active=eq.true&order=name.asc"),
-        api("platforms?select=*&active=eq.true&order=name.asc"),
-        api("title_platforms?select=*&active=eq.true"),
-      ]);
-      return response({ titles, platforms, links });
+      if(payload.deviceId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.deviceId))return response({error:'Invalid device'},400);
+      const [data,dailyBlockedTitleIds]=await Promise.all([catalogData(),serviceRpc('gaia_daily_title_blocks',{target_device:payload.deviceId||null})]);
+      return response({...data,dailyBlockedTitleIds});
     }
 
     if (action === "resume") {

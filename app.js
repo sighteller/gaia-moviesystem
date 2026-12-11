@@ -1,11 +1,12 @@
+import {isConfirmKey} from './remote-input.js?v=20261211';
 import {createSelectionAudio} from './selection-audio.js?v=20261205alerts';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
-import {initViewing} from './viewing.js?v=20261120audioquotes';
-import {initMenuKeyboard} from './menu-keyboard.js?v=20261119viewing';
+import {initViewing} from './viewing.js?v=20261211';
+import {initMenuKeyboard} from './menu-keyboard.js?v=20261211';
 import {initCameraMode} from './camera-mode.js?v=20261205alerts';
 import {initStatistics} from './statistics.js?v=20261112rankings';
-import {initCatalogSearch} from './catalog-search.js?v=20261112studios';
+import {initCatalogSearch} from './catalog-search.js?v=20261211';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
 import {buildSeriesIndex} from './series-catalog.js?v=20261004series';
 import { effectiveQuote, standardQuote } from './title-quotes.js?v=20261120audioquotes';
@@ -18,7 +19,7 @@ const API_URL = 'https://mahjewznwqvdgtdjtekc.supabase.co/functions/v1/gaia-api'
 const app = document.querySelector('#app');
 const state = {
   titles: [], platforms: [], links: [], quotes: [],
-  category: null, filteredTitles: [], index: 0,
+  category: null, filteredTitles: [], index: 0, dailyBlockedTitleIds:[],
   selectedPlatformIds: JSON.parse(localStorage.getItem('gaia_platforms') || 'null'),
   muted: localStorage.getItem('gaia_muted') === '1',
   session: null, history: [], confirmPlatform: null, currentAudio: null, navigating:false, pendingMode:null,
@@ -65,7 +66,8 @@ function syncFilterIndicator(){const active=platformFiltersActive();app.querySel
 function topbar() { return `<div class="topbar">${logo()}<div class="small-actions"><button class="icon-btn" data-action="catalog-search" aria-label="Cerca nel catalogo" title="Cerca nel catalogo">${svgIcon('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>')}</button><button class="ghost-btn ${platformFiltersActive()?'active':''}" data-action="filters" aria-pressed="${platformFiltersActive()}">Filtri</button><button class="ghost-btn discover-btn" data-action="discover"><svg viewBox="0 0 40.13 40.93" fill="currentColor" aria-hidden="true"><path d="M27.24,28.04c-.23.91-.89,1.44-1.71,1.46-.75.02-1.61-.42-1.82-1.27-1.42-5.79-5.94-10.31-11.72-11.73-.82-.2-1.26-1.05-1.25-1.77s.5-1.52,1.31-1.71c5.72-1.38,10.18-5.79,11.59-11.53C23.86.59,24.54,0,25.43,0s1.59.57,1.81,1.46c1.38,5.64,5.68,10.06,11.32,11.47.91.23,1.5.79,1.57,1.71.06.81-.44,1.67-1.34,1.89-5.67,1.43-10.1,5.76-11.55,11.5Z"/><path d="M10.9,40.11c-.14.58-.74.85-1.18.82-.55-.04-1.01-.39-1.16-.97-.95-3.74-3.82-6.64-7.57-7.61C.37,32.18,0,31.74,0,31.14c0-.65.43-1.05,1.08-1.23,3.73-.98,6.55-3.86,7.48-7.6.15-.59.57-.97,1.14-.99s1.09.33,1.24.96c.94,3.8,3.83,6.69,7.61,7.67.51.13.88.55.95,1s-.14,1.15-.7,1.28c-3.9.96-6.93,3.91-7.92,7.87Z"/></svg><span>Scopri</span></button><button class="icon-btn add-title-btn" data-action="add-title" aria-label="Aggiungi titolo" title="Aggiungi titolo">${svgIcon('<path d="M12 5v14M5 12h14"/>')}</button><button class="icon-btn" data-action="stats" aria-label="Statistiche">${svgIcon('<path d="M4 20V10m8 10V4m8 16v-7M2 20h20"/>')}</button>${muteButton()}<button class="icon-btn" data-action="camera" aria-label="Attiva webcam" title="Modalità webcam" aria-pressed="false">${svgIcon('<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3z"/>')}</button><button class="icon-btn" data-action="settings" aria-label="Impostazioni" title="Impostazioni">${svgIcon('<g transform="translate(1 1)"><path d="m9.2 3-.6 2.1-1.8 1-2.2-.5-1.8 3.1 1.6 1.6v2.1l-1.6 1.6 1.8 3.1 2.2-.5 1.8 1 .6 2.1h3.6l.6-2.1 1.8-1 2.2.5 1.8-3.1-1.6-1.6v-2.1l1.6-1.6-1.8-3.1-2.2.5-1.8-1-.6-2.1z"/><circle cx="11" cy="11" r="3"/></g>')}</button></div></div>`; }
 
 async function loadData() {
-  const data = await call('catalog');
+  const data = await call('catalog',{deviceId:deviceId()});
+  state.dailyBlockedTitleIds=data.dailyBlockedTitleIds||[];
   const titles = data.titles || [];
   const seriesIndex = buildSeriesIndex(titles);
   state.titles = titles.filter(t => !seriesIndex.parents.has(t.id));
@@ -190,17 +192,19 @@ function renderSettings(){
 
 function buildFilteredTitles(){
   const allowed = new Set(state.links.filter(l => state.selectedPlatformIds.includes(l.platform_id)).map(l => l.title_id));
-  state.filteredTitles = state.titles.filter(t => t.category === state.category && allowed.has(t.id));
+  state.filteredTitles = state.titles.filter(t => t.category === state.category && allowed.has(t.id) && !state.dailyBlockedTitleIds.includes(t.id));
 }
 
 async function startSession(category,titleId=null){
   if(viewingController.isActive()){viewingController.show();return;}
   if(state.navigating)return;
   menuKeyboard.reset();
-  state.category=category;buildFilteredTitles();
-  if(!state.filteredTitles.length){renderEmpty();return;}
+  state.category=category;
   state.navigating=true;
   try{
+    await loadData();buildFilteredTitles();
+    if(!state.filteredTitles.length){renderEmpty();return;}
+    if(titleId&&state.dailyBlockedTitleIds.includes(titleId)){renderEmpty();return;}
     const result=await call('recommendationStart',{deviceId:deviceId(),requestId:crypto.randomUUID(),category,platformIds:state.selectedPlatformIds,preferredId:titleId});
     if(!result.session||!result.proposal){renderEmpty();return;}
     state.session=result.session;state.recommendationMode=result.mode;state.history=[];
@@ -308,6 +312,10 @@ function availablePlatformsForTitle(t){
   return state.platforms.filter(p => ids.includes(p.id));
 }
 
+function chooseWatch(){
+  if(state.navigating)return;
+  return cameraMode.isActive()?renderConfirm():confirmTitleChoice();
+}
 async function renderConfirm(){
   if(state.navigating)return;
   const stage=app.querySelector('.movie-stage');if(!stage)return;
@@ -385,6 +393,7 @@ async function finalize(mode){
   if(state.session?.id!==sessionId)return;
   state.session = null;
   homeRankingAt=0;
+  await loadData();
   await viewingController.refresh(true);
   if(!choiceAlertAudio.isBusy())selectionAudio.speak('Buona visione!');
 
@@ -424,7 +433,7 @@ app.addEventListener('click', async e => {
   if (b.dataset.action === 'back-to-movie') return cancelConfirm();
   if (b.dataset.action === 'confirm-title') return confirmTitleChoice();
   if (b.dataset.action === 'home') return renderIntro();
-  if (b.dataset.action === 'watch') return renderConfirm();
+  if (b.dataset.action === 'watch') return chooseWatch();
   if (b.dataset.action === 'mute') return toggleMute();
   if (b.dataset.action === 'settings') return renderSettings();
   if (b.dataset.action === 'close-settings') { app.querySelector('[data-overlay="settings"]')?.remove(); app.querySelector('[data-action="settings"]')?.focus({preventScroll:true}); return; }
@@ -451,12 +460,16 @@ document.addEventListener('keydown', async e => {
   if(e.target.closest('.camera-panel'))return;
   if(e.key==='Escape'&&app.querySelector('[data-overlay="settings"]')){e.preventDefault();app.querySelector('[data-action="close-settings"]').click();return;}
   if (e.target.closest('input,textarea,select,form')) return;
-  if(document.querySelector('.intro-screen')&&!document.querySelector('[data-overlay]')&&(e.code==='Space'||e.key==='Enter')&&(!e.target.closest('button')||e.target.closest('.intro-start'))){e.preventDefault();if(!e.repeat)renderCategories();return;}
+  if(isConfirmKey(e)){
+    const control=e.target.closest('button,a[href]');
+    if(control){e.preventDefault();if(!e.repeat&&!control.disabled)control.click();return;}
+  }
+  if(document.querySelector('.intro-screen')&&!document.querySelector('[data-overlay]')&&(e.code==='Space'||isConfirmKey(e))&&(!e.target.closest('button')||e.target.closest('.intro-start'))){e.preventDefault();if(!e.repeat)renderCategories();return;}
   const categories=[...document.querySelectorAll('.category-card')];
   if(categories.length&&!document.querySelector('[data-overlay]')){
     const selected=categories.findIndex(b=>b.classList.contains('preselected'));
     if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();chooseCategory(categories[(selected+(e.key==='ArrowRight'?1:-1)+categories.length)%categories.length],true);return;}
-    if(e.key==='Enter'&&(e.target.closest('.category-card')||!e.target.closest('button'))){e.preventDefault();categories[Math.max(selected,0)].click();return;}
+    if(isConfirmKey(e)&&(e.target.closest('.category-card')||!e.target.closest('button'))){e.preventDefault();categories[Math.max(selected,0)].click();return;}
   }
   const modes=[...app.querySelectorAll('.mode-card')];
   if(modes.length&&!app.querySelector('[data-overlay]')){
@@ -465,7 +478,7 @@ document.addEventListener('keydown', async e => {
       e.preventDefault();const next=modes[(selected+1)%modes.length];
       modes.forEach(b=>b.classList.toggle('preselected',b===next));next.focus({preventScroll:true});return;
     }
-    if(e.key==='Enter'&&!e.target.closest('button:not(.mode-card)')){e.preventDefault();modes[selected].click();return;}
+    if(isConfirmKey(e)&&!e.target.closest('button:not(.mode-card)')){e.preventDefault();modes[selected].click();return;}
   }
   if(/^[1-5]$/.test(e.key)&&!app.querySelector('[data-overlay]')){
     const platform=app.querySelectorAll('[data-choice-platform]')[Number(e.key)-1];
@@ -477,20 +490,20 @@ document.addEventListener('keydown', async e => {
   if (!state.session) return;
   if(document.querySelector('.movie-stage[data-confirming]')){
     if(['Escape','Backspace','ArrowLeft'].includes(e.key)){e.preventDefault();return cancelConfirm();}
-    if(e.key==='Enter'&&!e.target.closest('button')){e.preventDefault();return confirmTitleChoice();}
+    if(isConfirmKey(e)&&!e.target.closest('button')){e.preventDefault();return confirmTitleChoice();}
     return;
   }
   if (document.querySelector('.movie-stage')) {
-    if(e.key==='Enter'&&e.target.closest('button'))return;
+    if(isConfirmKey(e)&&e.target.closest('button'))return;
     if (e.key === 'ArrowRight') { e.preventDefault(); return nextMovie(true); }
     if (e.key === 'ArrowLeft') { e.preventDefault(); return previousMovie(); }
-    if (e.key === 'Enter') { e.preventDefault(); return renderConfirm(); }
+    if (isConfirmKey(e)) { e.preventDefault(); return chooseWatch(); }
   }
 });
 
 const viewingController=initViewing({app,state,call,deviceId,topbar,onHome:()=>{menuKeyboard.reset();renderIntro();}});
 const menuKeyboard=initMenuKeyboard({app,state,syncFilters:()=>{syncFilterIndicator();const mute=app.querySelector('[data-action="mute"]');if(mute)mute.outerHTML=muteButton();}});
-initCatalogSearch({app,state,topbar,startSession});
+initCatalogSearch({app,state,topbar,startSession,reload:loadData});
 function cameraContext(){
   if(state.navigating||savingChoice||document.hidden||app.querySelector('[data-overlay],dialog[open]'))return null;
   if(app.querySelector('.intro-screen'))return {key:'intro',kind:'intro',options:[{id:'start',label:'cominciare',question:'Ciao Gaia! Vuoi cominciare?'}]};

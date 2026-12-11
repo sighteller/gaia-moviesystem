@@ -1,3 +1,4 @@
+import {isConfirmKey} from './remote-input.js?v=20261211';
 // Keyboard navigation between the current screen and the top menu.
 export function initMenuKeyboard({app,state,syncFilters}){
  let lastAction='catalog-search',returnScreen=null,returnSession=null,menuScreen=false;
@@ -55,12 +56,12 @@ export function initMenuKeyboard({app,state,syncFilters}){
     if(!controls.length)return;
     consume();const i=controls.indexOf(document.activeElement);
     focus(controls[(i<0?(e.key==='ArrowDown'?0:controls.length-1):(i+(e.key==='ArrowDown'?1:-1)+controls.length)%controls.length)]);
-   }else if(e.key==='Enter'&&!editable(e)&&!e.repeat){const control=e.target.closest('button,a[href]');if(control){consume();control.click();}}
+   }else if(isConfirmKey(e)&&!editable(e)&&!e.repeat){const control=e.target.closest('button,a[href]');if(control){consume();control.click();}}
    return;
   }
   if(top){
    if(['ArrowUp','ArrowDown'].includes(e.key)){consume();const bs=buttons(),i=bs.indexOf(top);focus(bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length]);return;}
-   if(e.key==='Enter'){consume();if(!e.repeat){top.click();const panel=app.querySelector('[data-overlay]');if(panel)focus([...panel.querySelectorAll('button,a[href],input,select')].find(visible));else if(['mute','camera'].includes(lastAction))menu();}return;}
+   if(isConfirmKey(e)){consume();if(!e.repeat){top.click();const panel=app.querySelector('[data-overlay]');if(panel)focus([...panel.querySelectorAll('button,a[href],input,select')].find(visible));else if(['mute','camera'].includes(lastAction))menu();}return;}
    // Horizontal arrows must never change a film while the menu has focus.
    if(['ArrowLeft','ArrowRight'].includes(e.key)){consume();return;}
   }

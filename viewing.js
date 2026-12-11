@@ -17,6 +17,7 @@ export function initViewing({app,state,call,deviceId,topbar,onHome}){
   timer.textContent=info?info.text:'Visione in corso';
   end.textContent=info?'Il tuo film finirà alle '+info.end.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+'.':'Durata dell’episodio non disponibile: il conto alla rovescia non è attivo.';
   button.textContent=info?.remaining===0?'Torna alla homepage':'Interrompi visione';
+  if(info?.remaining===0&&!stopping)refresh().catch(()=>{const node=screen()?.querySelector('[data-viewing-status]');if(node)node.textContent='Non riesco a chiudere la visione terminata. Premi Torna alla homepage per riprovare.';});
  }
  function show(){
   if(!current)return false;
