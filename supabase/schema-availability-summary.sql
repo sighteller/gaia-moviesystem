@@ -76,7 +76,7 @@ begin
      where l.title_id=c.title_id and l.needs_review and p.slug in('netflix','disney-plus','prime-video','rai-play'))reviews on true;
    insert into gaia_private.availability_mail(id,subject,body,legacy_title) values(run.id,'Gaia: controllo settimanale disponibilità',
     format(E'Controllo TMDb / JustWatch per Italia completato.\nTitoli con nuove discrepanze: %s\nTitoli non verificabili: %s\n\n%s\n\nLe assenze non sono state considerate rimozioni certe. Nessun link nascosto manualmente è stato riattivato.\n\nCatalogo: https://sighteller.github.io/gaia-moviesystem/disponibilita.html?filter=availability-review',count_changes,count_errors,coalesce(summary,'Nessuna nuova discrepanza.')),
-    format('CONTROLLO SETTIMANALE DISPONIBILITÀ: %s titoli da verificare, %s non verificabili. Apri il catalogo con il filtro Disponibilità da verificare.',count_changes,count_errors))
+    format('CONTROLLO STREAMING: %s titoli con novità, %s non verificabili. Da verificare: %s. Jellyfin escluso. Apri il filtro Disponibilità da verificare nel catalogo.',count_changes,count_errors,(select coalesce(string_agg(x.name||' ('||x.n||')',', ' order by x.name),'nessuna piattaforma') from (select p.name,count(*) as n from public.title_platforms l join public.platforms p on p.id=l.platform_id where l.needs_review and p.slug in('netflix','disney-plus','prime-video','rai-play') group by p.name)x)))
     on conflict(id) do nothing;
    update gaia_private.availability_runs set completed_at=stamp where id=run.id;
   end loop;
