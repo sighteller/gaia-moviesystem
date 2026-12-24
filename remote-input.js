@@ -1,3 +1,4 @@
+import {riiPointerEnabled,setRiiPointerEnabled} from './rii-pointer.js?v=rii1';
 // Shared keyboard/remote confirmation. A device-specific binding is learned explicitly.
 const STORAGE='gaia_remote_confirm_v1';
 const ignored=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','Backspace','Tab','Shift','Control','Alt','Meta']);
@@ -69,8 +70,10 @@ export function initRemoteFallbacks({targetWindow=window,targetDocument=document
 }
 export function mountRemoteSettings(root){
  if(!root)return;
- root.innerHTML='<h3>Telecomando</h3><p>Se il tasto centrale non conferma, associa il suo codice su questo dispositivo.</p><button class="ghost-btn" type="button" data-remote-learn>Rileva tasto centrale</button> <button class="ghost-btn" type="button" data-remote-reset>Ripristina</button><p data-remote-status role="status"></p><button class="ghost-btn" type="button" data-remote-save hidden>Salva tasto centrale</button>';
+ root.innerHTML='<h3>Telecomando</h3><label class="checkbox"><input type="checkbox" data-rii-pointer>Rii Mini i7: OK conferma la selezione delle frecce</label><p class="hint">Sul Rii i7 OK è un clic del mouse. Disattiva il mouse giroscopico dal telecomando per navigare con le frecce. Muovendo il puntatore torni al normale uso del mouse.</p><p>Se il tasto centrale non conferma, associa il suo codice su questo dispositivo.</p><button class="ghost-btn" type="button" data-remote-learn>Rileva tasto centrale</button> <button class="ghost-btn" type="button" data-remote-reset>Ripristina</button><p data-remote-status role="status"></p><button class="ghost-btn" type="button" data-remote-save hidden>Salva tasto centrale</button>';
  const status=root.querySelector('[data-remote-status]'),save=root.querySelector('[data-remote-save]');let candidate=null;
+ const rii=root.querySelector('[data-rii-pointer]');rii.checked=riiPointerEnabled();
+ rii.addEventListener('change',()=>{try{setRiiPointerEnabled(rii.checked);status.textContent=rii.checked?'Modalità Rii i7 attiva. Usa le frecce e poi OK per confermare.':'Modalità Rii i7 disattivata.';}catch{status.textContent='Non riesco a salvare la modalità Rii i7.';}});
  const initial=()=>{status.textContent=binding()?'Tasto centrale personalizzato attivo su questo dispositivo.':'Sono attivi Invio, OK e il tasto centrale MediaPlayPause (179).';};
  initial();
  root.querySelector('[data-remote-learn]').addEventListener('click',()=>{
