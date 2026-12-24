@@ -1,13 +1,13 @@
-import {initLinkProblems,reportLinkButton} from './link-problems.js?v=weeklyposters1';
-import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=weeklyposters1';
+import {initLinkProblems,reportLinkButton} from './link-problems.js?v=backspace1';
+import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=backspace1';
 import {createSelectionAudio} from './selection-audio.js?v=20261205alerts';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
 import {initViewing} from './viewing.js?v=20261222timer';
-import {initMenuKeyboard} from './menu-keyboard.js?v=weeklyposters1';
+import {initMenuKeyboard} from './menu-keyboard.js?v=backspace1';
 import {initCameraMode} from './camera-mode.js?v=20261205alerts';
 import {initStatistics} from './statistics.js?v=20261112rankings';
-import {initCatalogSearch} from './catalog-search.js?v=weeklyposters1';
+import {initCatalogSearch} from './catalog-search.js?v=backspace1';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
 import {buildSeriesIndex} from './series-catalog.js?v=20261004series';
 import { effectiveQuote, standardQuote } from './title-quotes.js?v=20261120audioquotes';
@@ -157,7 +157,7 @@ function renderIntro(){
   }
 }
 
-function renderCategories(){
+function renderCategories(selectedCategory='animation'){
   choiceAlertAudio.stop();
   menuKeyboard.reset();
   state.category = null; state.session = null;
@@ -166,7 +166,7 @@ function renderCategories(){
     <button class="category-card" data-category="animation"><h2>Animazione</h2><p>Film e serie animate</p></button>
     <button class="category-card" data-category="film"><h2>Film</h2><p>Film e serie con persone reali</p></button>
   </div></div></div>`;
-  chooseCategory(document.querySelector('[data-category="animation"]'),true);
+  chooseCategory(app.querySelector(`[data-category="${selectedCategory==='film'?'film':'animation'}"]`),true);
 }
 
 function chooseCategory(button,focus=false){
@@ -333,6 +333,23 @@ async function renderConfirm(){
   stage.dataset.confirming='true';
   stage.querySelector('.movie-navigation').innerHTML='<p class="confirmation-question">Sei sicura?</p><div class="confirm-navigation navigation-arrows"><button class="ghost-btn arrow-btn" data-action="back-to-movie" aria-label="Torna al film">←</button><button class="ghost-btn confirm-btn preselected" data-action="confirm-title">Conferma</button></div>';
   if(!cameraMode.isActive())selectionAudio.speak('Sei sicura?');
+}
+// Backspace reverses only unfinished choices; never finalizes, rejects or stops playback.
+function backSelection(){
+  if(savingChoice||state.navigating)return true;
+  if(viewingController.isActive()||state.platformRetry)return false;
+  if(app.querySelector('.movie-stage[data-confirming]')){cancelConfirm();return true;}
+  if(app.querySelector('.platform-list')&&state.session){
+    state.pendingMode=null;state.confirmPlatform=null;
+    if(cameraMode.isActive()){renderMovie();renderConfirm();}else renderMode();
+    return true;
+  }
+  if(app.querySelector('.mode-grid')&&state.session){renderMovie();return true;}
+  if(app.querySelector('.movie-stage')){renderCategories(state.category||'animation');return true;}
+  if(app.querySelector('.category-screen')){renderIntro();return true;}
+  if(app.querySelector('.intro-screen'))return true;
+  if(state.category&&!state.session){renderCategories(state.category);return true;}
+  return false;
 }
 function cancelConfirm(){
   const stage=app.querySelector('.movie-stage');if(!stage)return;
@@ -505,7 +522,7 @@ document.addEventListener('keydown', async e => {
 });
 
 const viewingController=initViewing({app,state,call,deviceId,topbar,onPlatformRetry:retry=>linkProblems.showRetry(retry),onHome:()=>{menuKeyboard.reset();renderIntro();}});
-const menuKeyboard=initMenuKeyboard({app,state,syncFilters:()=>{syncFilterIndicator();const mute=app.querySelector('[data-action="mute"]');if(mute)mute.outerHTML=muteButton();}});
+const menuKeyboard=initMenuKeyboard({app,state,onBack:backSelection,syncFilters:()=>{syncFilterIndicator();const mute=app.querySelector('[data-action="mute"]');if(mute)mute.outerHTML=muteButton();}});
 initCatalogSearch({app,state,topbar,startSession,reload:loadData});
 function cameraContext(){
   if(state.navigating||savingChoice||document.hidden||app.querySelector('[data-overlay],dialog[open]'))return null;

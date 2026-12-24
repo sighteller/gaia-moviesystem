@@ -1,6 +1,6 @@
-import {isConfirmKey} from './remote-input.js?v=weeklyposters1';
+import {isConfirmKey} from './remote-input.js?v=backspace1';
 // Keyboard navigation between the current screen and the top menu.
-export function initMenuKeyboard({app,state,syncFilters}){
+export function initMenuKeyboard({app,state,syncFilters,onBack=()=>false}){
  let lastAction='catalog-search',returnScreen=null,returnSession=null,menuScreen=false;
  const editable=e=>!!e.target.closest('input,textarea,select,[contenteditable="true"]');
  const visible=el=>!el.disabled&&!el.closest('[hidden]')&&el.getClientRects().length>0;
@@ -46,6 +46,7 @@ export function initMenuKeyboard({app,state,syncFilters}){
    }
    if(top){consume();if(menuScreen)restore();else content();return;}
    if(menuScreen){consume();restore();return;}
+   if(e.key==='Backspace'&&!app.querySelector('dialog[open]')){consume();if(!e.repeat)onBack();return;}
    // Leave the existing confirmation back action intact.
    if(app.querySelector('.movie-stage[data-confirming]'))return;
    if(e.key==='Backspace'){consume();}return;
