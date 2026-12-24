@@ -1,5 +1,11 @@
-# Rii Mini i7 su Windows e Chrome
+# Rii Mini i7 on Windows / Chrome
 
-Il manuale ufficiale definisce OK come clic sinistro del mouse, non come Invio: https://www.riitek.eu/IT/Supporto/RT-MWK07.html . La rilevazione tastiera non deve quindi identificare quel clic come MediaPlayPause.
+The official manual identifies OK as left mouse click: https://www.riitek.eu/IT/Supporto/RT-MWK07.html
 
-Attivare Impostazioni > Telecomando > Rii Mini i7. Il profilo è locale al browser, disattivato di default. Con mouse giroscopico spento, frecce e Tab selezionano i controlli; il clic sinistro del telecomando conferma l’elemento con focus/preselezione. Il movimento reale del puntatore riporta ai normali clic del mouse; una successiva freccia riprende la navigazione da telecomando. Input testuali, clic destro e modificatori mantengono il comportamento normale. Invio e il supporto ai veri tasti MediaPlayPause restano disponibili.
+Enable the opt-in Rii profile under Settings > Telecomando. It remains enabled even if the gyro moves. While enabled, left clicks anywhere on the document confirm the focused / preselected control; hover cannot steal category selection. Disable the profile to use a conventional mouse. Right clicks and modified clicks remain native. Text editing remains native. Enter remains supported.
+
+Fallback targets include intro, categories, mode, movie stage, platform retry, first platform and viewing controls. No selection is finalized by testing this module.
+
+Home / BrowserHome events received by the page activate Gaia's home button. Chrome may consume the hardware Browser Home command before JavaScript receives it. On Windows Chrome set Settings > Appearance > Show Home button > custom address to https://sighteller.github.io/gaia-moviesystem/ . This changes Chrome's own homepage, which the hardware button may use; it requires a real-device test and cannot be changed by this website. https://support.google.com/chrome/answer/95314
+
+Verification: in-memory module tests cover fallback confirmation, focused target, hover isolation, profile off, and BrowserHome navigation. The physical remote must be verified on Windows.
