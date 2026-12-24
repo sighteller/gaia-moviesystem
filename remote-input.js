@@ -1,4 +1,4 @@
-import {riiPointerEnabled,setRiiPointerEnabled} from './rii-pointer.js?v=rii2';
+import {riiPointerEnabled,setRiiPointerEnabled} from './rii-pointer.js?v=rii3restore';
 // Shared keyboard/remote confirmation. A device-specific binding is learned explicitly.
 const STORAGE='gaia_remote_confirm_v1';
 const ignored=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','Backspace','Tab','Shift','Control','Alt','Meta']);
@@ -70,7 +70,7 @@ export function initRemoteFallbacks({targetWindow=window,targetDocument=document
 }
 export function mountRemoteSettings(root){
  if(!root)return;
- root.innerHTML='<h3>Telecomando</h3><label class="checkbox"><input type="checkbox" data-rii-pointer>Rii Mini i7: OK conferma la selezione delle frecce</label><p class="hint">Sul Rii i7 OK è un clic del mouse. Disattiva il mouse giroscopico dal telecomando per navigare con le frecce. Con questa opzione attiva, OK e i clic confermano il controllo selezionato con le frecce, indipendentemente dal puntatore. Per usare normalmente il mouse disattiva questa opzione.</p><p>Se il tasto centrale non conferma, associa il suo codice su questo dispositivo.</p><button class="ghost-btn" type="button" data-remote-learn>Rileva tasto centrale</button> <button class="ghost-btn" type="button" data-remote-reset>Ripristina</button><p data-remote-status role="status"></p><button class="ghost-btn" type="button" data-remote-save hidden>Salva tasto centrale</button>';
+ root.innerHTML='<h3>Telecomando</h3><label class="checkbox"><input type="checkbox" data-rii-pointer disabled>Modalità Rii Mini i7 temporaneamente disattivata</label><p class="hint">Il mouse e la tastiera funzionano normalmente. La conversione dei clic del telecomando è sospesa.</p><p>Se il tasto centrale non conferma, associa il suo codice su questo dispositivo.</p><button class="ghost-btn" type="button" data-remote-learn>Rileva tasto centrale</button> <button class="ghost-btn" type="button" data-remote-reset>Ripristina</button><p data-remote-status role="status"></p><button class="ghost-btn" type="button" data-remote-save hidden>Salva tasto centrale</button>';
  const status=root.querySelector('[data-remote-status]'),save=root.querySelector('[data-remote-save]');let candidate=null;
  const rii=root.querySelector('[data-rii-pointer]');rii.checked=riiPointerEnabled();
  rii.addEventListener('change',()=>{try{setRiiPointerEnabled(rii.checked);status.textContent=rii.checked?'Modalità Rii i7 attiva. Usa le frecce e poi OK per confermare.':'Modalità Rii i7 disattivata.';}catch{status.textContent='Non riesco a salvare la modalità Rii i7.';}});
