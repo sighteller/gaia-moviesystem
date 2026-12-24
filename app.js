@@ -1,14 +1,13 @@
-import {initRiiPointer} from './rii-pointer.js?v=rii3restore';
-import {initLinkProblems,reportLinkButton} from './link-problems.js?v=rii3restore';
-import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=rii3restore';
+import {initLinkProblems,reportLinkButton} from './link-problems.js?v=weeklyposters1';
+import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=weeklyposters1';
 import {createSelectionAudio} from './selection-audio.js?v=20261205alerts';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
 import {initViewing} from './viewing.js?v=20261222timer';
-import {initMenuKeyboard} from './menu-keyboard.js?v=rii3restore';
+import {initMenuKeyboard} from './menu-keyboard.js?v=weeklyposters1';
 import {initCameraMode} from './camera-mode.js?v=20261205alerts';
 import {initStatistics} from './statistics.js?v=20261112rankings';
-import {initCatalogSearch} from './catalog-search.js?v=rii3restore';
+import {initCatalogSearch} from './catalog-search.js?v=weeklyposters1';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
 import {buildSeriesIndex} from './series-catalog.js?v=20261004series';
 import { effectiveQuote, standardQuote } from './title-quotes.js?v=20261120audioquotes';
@@ -19,7 +18,6 @@ import { mountJellyfinSync } from './jellyfin-sync.js?v=20261002settings';
 const API_URL = 'https://mahjewznwqvdgtdjtekc.supabase.co/functions/v1/gaia-api';
 
 initRemoteFallbacks();
-initRiiPointer();
 const app = document.querySelector('#app');
 const state = {
   titles: [], platforms: [], links: [], quotes: [],
@@ -72,9 +70,11 @@ function topbar() { return `<div class="topbar">${logo()}<div class="small-actio
 async function loadData() {
   const data = await call('catalog',{deviceId:deviceId()});
   state.dailyBlockedTitleIds=data.dailyBlockedTitleIds||[];
+  homeRanking=Array.isArray(data.homePosters?.titleIds)?data.homePosters.titleIds.slice(0,5):[];
   const titles = data.titles || [];
   const seriesIndex = buildSeriesIndex(titles);
   state.titles = titles.filter(t => !seriesIndex.parents.has(t.id));
+  preloadHomePosters();
   state.quotes = []; // Shared catalog quotes are authoritative; legacy drafts can be recovered in Citazioni.
   state.platforms = (data.platforms || []).filter(p => ['jellyfin','netflix','disney-plus','prime-video','rai-play'].includes(p.slug));
   const allowedIds = new Set(state.platforms.map(p=>p.id));
@@ -115,17 +115,8 @@ async function resumeSessionIfAny() {
   return true;
 }
 
-let homeRanking=[],homeRankingAt=0,homeRankingRequest=null;
-async function refreshHomeRanking(){
-  if(homeRankingRequest||Date.now()-homeRankingAt<60000)return homeRankingRequest;
-  homeRankingRequest=call('stats').then(data=>{
-    homeRanking=(data.favorites||[]).filter(row=>row.period==='week'&&row.count>0).sort((a,b)=>a.rank-b.rank).map(row=>row.titleId);
-    homeRankingAt=Date.now();
-    const current=app.querySelector('.intro-screen .home-carousel');
-    if(current)current.outerHTML=homeCarousel();
-  }).catch(error=>{console.error('Classifica homepage non disponibile',error);}).finally(()=>{homeRankingRequest=null;});
-  return homeRankingRequest;
-}
+let homeRanking=[];
+const homePreloads=new Map();
 function homeThumbnail(value){
   try{
     const url=new URL(value);
@@ -133,9 +124,17 @@ function homeThumbnail(value){
     return url.href;
   }catch{return value;}
 }
-function homeCarousel(){
+function homeFilms(){
   const byId=new Map(state.titles.map(t=>[t.id,t]));
-  const films=homeRanking.map(id=>byId.get(id)).filter(t=>t&&t.active!==false&&t.media_type==='movie'&&/^https:\/\//.test(titleImage(t))).slice(0,5);
+  return homeRanking.map(id=>byId.get(id)).filter(t=>t&&t.active!==false&&t.media_type==='movie'&&/^https:\/\//.test(titleImage(t))).slice(0,5);
+}
+function preloadHomePosters(){
+  const urls=homeFilms().map(t=>homeThumbnail(titleImage(t)));
+  for(const url of homePreloads.keys())if(!urls.includes(url))homePreloads.delete(url);
+  for(const url of urls){if(homePreloads.has(url))continue;const image=new Image();image.decoding='async';image.fetchPriority='high';image.src=url;homePreloads.set(url,image);}
+}
+function homeCarousel(){
+  const films=homeFilms();
   return `<div class="home-carousel" data-count="${films.length}" style="--poster-count:${films.length||1}" aria-hidden="true">${films.map((t,i)=>`<div class="home-carousel-card" style="--slot:${i}"><img src="${escapeHtml(homeThumbnail(titleImage(t)))}" alt="" draggable="false" decoding="async" fetchpriority="high"></div>`).join('')}</div>`;
 }
 
@@ -144,7 +143,6 @@ function renderIntro(){
   if(state.platformRetry){linkProblems.showRetry(state.platformRetry);return;}
   if(viewingController.isActive()){viewingController.show();return;}
   menuKeyboard.reset();
-  refreshHomeRanking();
   state.category=null;state.session=null;
   if(state.currentAudio){state.currentAudio.pause();state.currentAudio=null;}
   app.innerHTML=`<div class="shell">${topbar()}<section class="intro-screen"><h1 class="intro-greeting"><span data-typewriter>Ciao Gaia!</span><span class="intro-question"><span data-typewriter>che</span>${homeCarousel()}<span data-typewriter>film</span></span><span data-typewriter>vediamo oggi?</span></h1><button class="intro-start" data-action="categories">Cominciamo <svg class="return-glyph" aria-hidden="true" viewBox="0 0 20.35 16.2"><path fill="currentColor" d="M6.07,16.2L0,10.23l6.07-5.97v11.94ZM4.13,11.68v-2.89h16.16v2.89H4.13ZM12.6,2.93V0h7.69v2.93h-7.69ZM17.46,11.68V0h2.89v11.68h-2.89Z"/></svg></button></section></div>`;
@@ -398,7 +396,6 @@ async function finalize(mode){
   });
   if(state.session?.id!==sessionId)return;
   state.session = null;
-  homeRankingAt=0;
   await loadData();
   await viewingController.refresh(true);
   if(!choiceAlertAudio.isBusy())selectionAudio.speak('Buona visione!');

@@ -1,4 +1,4 @@
-import {isConfirmKey} from './remote-input.js?v=rii3restore';
+import {isConfirmKey} from './remote-input.js?v=weeklyposters1';
 // Keyboard navigation between the current screen and the top menu.
 export function initMenuKeyboard({app,state,syncFilters}){
  let lastAction='catalog-search',returnScreen=null,returnSession=null,menuScreen=false;

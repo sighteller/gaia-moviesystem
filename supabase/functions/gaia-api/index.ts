@@ -76,8 +76,8 @@ Deno.serve(async (req) => {
 
     if (action === "catalog") {
       if(payload.deviceId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.deviceId))return response({error:'Invalid device'},400);
-      const [data,dailyBlockedTitleIds]=await Promise.all([catalogData(),serviceRpc('gaia_daily_title_blocks',{target_device:payload.deviceId||null})]);
-      return response({...data,dailyBlockedTitleIds});
+      const [data,dailyBlockedTitleIds,homePosters]=await Promise.all([catalogData(),serviceRpc('gaia_daily_title_blocks',{target_device:payload.deviceId||null}),serviceRpc('gaia_home_posters',{}).catch(()=>({titleIds:[]}))]);
+      return response({...data,dailyBlockedTitleIds,homePosters});
     }
 
     if (action === "resume") {

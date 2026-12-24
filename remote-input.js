@@ -1,4 +1,3 @@
-import {riiPointerEnabled,setRiiPointerEnabled} from './rii-pointer.js?v=rii3restore';
 // Shared keyboard/remote confirmation. A device-specific binding is learned explicitly.
 const STORAGE='gaia_remote_confirm_v1';
 const ignored=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','Backspace','Tab','Shift','Control','Alt','Meta']);
@@ -28,7 +27,7 @@ function captureLearning(event,source){
  const active=learning;if(!active.root.isConnected){learning=null;return false;}
  event.preventDefault?.();event.stopImmediatePropagation?.();
  if(event.key==='Escape'){learning=null;active.cancel();return true;}
- if(event.repeat||ignored.has(event.key)){active.show('Premi il tasto centrale, non una freccia o un tasto di navigazione.');return true;}
+ if(event.repeat||ignored.has(event.key)){active.show('Premi il pulsante di conferma, non una freccia o un tasto di navigazione.');return true;}
  const candidate=remoteKey(event);
  if(!candidate.key&&!candidate.code&&!candidate.keyCode){active.show('Nessun codice riconoscibile. Riprova.');return true;}
  learning=null;active.candidate(candidate,source);return true;
@@ -70,16 +69,14 @@ export function initRemoteFallbacks({targetWindow=window,targetDocument=document
 }
 export function mountRemoteSettings(root){
  if(!root)return;
- root.innerHTML='<h3>Telecomando</h3><label class="checkbox"><input type="checkbox" data-rii-pointer disabled>Modalità Rii Mini i7 temporaneamente disattivata</label><p class="hint">Il mouse e la tastiera funzionano normalmente. La conversione dei clic del telecomando è sospesa.</p><p>Se il tasto centrale non conferma, associa il suo codice su questo dispositivo.</p><button class="ghost-btn" type="button" data-remote-learn>Rileva tasto centrale</button> <button class="ghost-btn" type="button" data-remote-reset>Ripristina</button><p data-remote-status role="status"></p><button class="ghost-btn" type="button" data-remote-save hidden>Salva tasto centrale</button>';
+ root.innerHTML='<h3>Telecomando</h3><p>Se il pulsante di conferma non conferma, associa il suo codice su questo dispositivo.</p><button class="ghost-btn" type="button" data-remote-learn>Associa pulsante di conferma</button> <button class="ghost-btn" type="button" data-remote-reset>Ripristina</button><p data-remote-status role="status"></p><button class="ghost-btn" type="button" data-remote-save hidden>Salva pulsante</button>';
  const status=root.querySelector('[data-remote-status]'),save=root.querySelector('[data-remote-save]');let candidate=null;
- const rii=root.querySelector('[data-rii-pointer]');rii.checked=riiPointerEnabled();
- rii.addEventListener('change',()=>{try{setRiiPointerEnabled(rii.checked);status.textContent=rii.checked?'Modalità Rii i7 attiva. Usa le frecce e poi OK per confermare.':'Modalità Rii i7 disattivata.';}catch{status.textContent='Non riesco a salvare la modalità Rii i7.';}});
- const initial=()=>{status.textContent=binding()?'Tasto centrale personalizzato attivo su questo dispositivo.':'Sono attivi Invio, OK e il tasto centrale MediaPlayPause (179).';};
+ const initial=()=>{status.textContent=binding()?'Pulsante di conferma personalizzato attivo su questo dispositivo.':'Sono attivi Invio, OK e il pulsante di conferma MediaPlayPause (179).';};
  initial();
  root.querySelector('[data-remote-learn]').addEventListener('click',()=>{
-  candidate=null;save.hidden=true;status.textContent='Premi una volta il tasto centrale del telecomando. Poi premi Salva tasto centrale. Esc annulla. Se non compare alcun codice, il browser non sta ricevendo il comando.';
-  learning={root,show:msg=>{status.textContent=msg;},cancel:initial,candidate:(value,source)=>{candidate=value;status.textContent='Rilevato ('+source+'): '+(value.key||'senza nome')+' · '+(value.code||'senza code')+' · codice '+value.keyCode+'. Premi Salva tasto centrale per usarlo come conferma.';save.hidden=false;}};
+  candidate=null;save.hidden=true;status.textContent='Premi una volta il pulsante di conferma del telecomando. Poi premi Salva pulsante. Esc annulla. Se non compare alcun codice, il browser non sta ricevendo il comando.';
+  learning={root,show:msg=>{status.textContent=msg;},cancel:initial,candidate:(value,source)=>{candidate=value;status.textContent='Rilevato ('+source+'): '+(value.key||'senza nome')+' · '+(value.code||'senza code')+' · codice '+value.keyCode+'. Premi Salva pulsante per usarlo come conferma.';save.hidden=false;}};
  });
- save.addEventListener('click',()=>{if(!candidate)return;try{localStorage.setItem(STORAGE,JSON.stringify(candidate));status.textContent='Tasto centrale salvato. Ora usalo per Guarda, Conferma e gli altri pulsanti.';save.hidden=true;}catch{status.textContent='Non riesco a memorizzare il tasto: controlla le impostazioni del browser.';}});
+ save.addEventListener('click',()=>{if(!candidate)return;try{localStorage.setItem(STORAGE,JSON.stringify(candidate));status.textContent='Pulsante di conferma salvato. Ora usalo per Guarda, Conferma e gli altri pulsanti.';save.hidden=true;}catch{status.textContent='Non riesco a memorizzare il tasto: controlla le impostazioni del browser.';}});
  root.querySelector('[data-remote-reset]').addEventListener('click',()=>{learning=null;candidate=null;save.hidden=true;try{localStorage.removeItem(STORAGE);initial()}catch{status.textContent='Impossibile ripristinare il telecomando.';}});
 }
