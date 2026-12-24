@@ -1,0 +1,5 @@
+# Durata e telecomando
+
+Le nuove selezioni senza durata del film usano 3600 secondi. Le serie mantengono il valore convenzionale di 60 minuti per la selezione della serie, senza inferire la durata di una singola puntata. Le visioni pregresse ancora aperte e senza durata sono normalizzate alla prima lettura usando il loro inizio originale: se è già passata un’ora, vengono chiuse persistentemente. Il cambio piattaforma applica lo stesso fallback. Restano le soglie 80% completamento e 50% interruzione.
+
+Il telecomando supporta Invio e MediaPlayPause/179. La diagnostica intercetta a livello window pressione e rilascio, prima dei gestori dell’app. Il fallback supporta keyup senza keydown e azioni MediaSession play/pause, con deduplicazione delle pressioni e rilascio dei gestori multimediali quando la scheda è nascosta. Non viene creato audio per forzare l’attivazione multimediale. Se browser/sistema non inoltrano alcun evento, l’app non può ricostruire il comando: serve una verifica del telecomando e del browser reali.

@@ -1,9 +1,9 @@
-import {reportLinkButton} from './link-problems.js?v=20261211availability';
+import {reportLinkButton} from './link-problems.js?v=20261222remote';
 import {effectiveQuote,standardQuote} from './title-quotes.js?v=20261120audioquotes';
 import {platformUrl} from './choice-summary.js?v=20261002proposals';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function viewingClock(view,now){
- const duration=Number(view?.runtimeSeconds),start=Date.parse(view?.startedAt);
+ const duration=Number(view?.runtimeSeconds)>0?Number(view.runtimeSeconds):3600,start=Date.parse(view?.startedAt);
  if(!(duration>0)||!Number.isFinite(start))return null;
  const elapsed=Math.max(0,(now-start)/1000),remaining=Math.max(0,Math.ceil(duration-elapsed));
  const h=Math.floor(remaining/3600),m=Math.floor(remaining%3600/60),s=remaining%60;
@@ -16,7 +16,7 @@ export function initViewing({app,state,call,deviceId,topbar,onHome,onPlatformRet
   if(!current||!screen())return;
   const info=viewingClock(current,Date.now()+offset),timer=screen().querySelector('[data-viewing-timer]'),end=screen().querySelector('[data-viewing-end]'),button=screen().querySelector('[data-viewing-stop]');
   timer.textContent=info?info.text:'Visione in corso';
-  end.textContent=info?'Il tuo film finirà alle '+info.end.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+'.':'Durata dell’episodio non disponibile: il conto alla rovescia non è attivo.';
+  end.textContent=info?'Il tuo film finirà alle '+info.end.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+'.':'Durata non disponibile: viene usato un timer di 60 minuti.';
   button.textContent=info?.remaining===0?'Torna alla homepage':'Interrompi visione';
   if(info?.remaining===0&&!stopping)refresh().catch(()=>{const node=screen()?.querySelector('[data-viewing-status]');if(node)node.textContent='Non riesco a chiudere la visione terminata. Premi Torna alla homepage per riprovare.';});
  }
@@ -25,7 +25,7 @@ export function initViewing({app,state,call,deviceId,topbar,onHome,onPlatformRet
   const title=current.title||state.titles.find(t=>t.id===current.titleId)||{name:'Il tuo film'};
   const q=effectiveQuote(title,state.quotes),platform=state.platforms.find(p=>p.id===current.platformId);
   const link=platformUrl(state.links.find(l=>l.title_id===current.titleId&&l.platform_id===current.platformId)?.url);
-  app.innerHTML='<div class="shell">'+topbar()+'<section class="viewing-screen" tabindex="-1"><p class="viewing-eyebrow">Visione in corso</p><h1>'+esc(title.name)+'</h1><blockquote class="film-quote">'+(q?(q.text.trim()?'«'+esc(q.text)+'»':''):esc(standardQuote))+'</blockquote>'+(q?.speaker||q?.source?'<p class="quote-attribution">'+esc(q.speaker||'')+(platformUrl(q.source)?' <a class="quote-source" href="'+esc(platformUrl(q.source))+'" target="_blank" rel="noopener noreferrer" aria-label="Fonte della citazione">↗</a>':'')+'</p>':'')+'<p data-viewing-end></p><div class="viewing-timer" data-viewing-timer role="timer" aria-label="Tempo rimanente" aria-live="off"></div><p class="hint">Tempo stimato dall’apertura del link. Le pause sulla piattaforma non vengono rilevate.</p>'+(link?'<a class="ghost-btn" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Riapri '+esc(platform?.name||'la piattaforma')+' ↗</a>':'')+(link?reportLinkButton(current.titleId,current.platformId,current.id,current.sessionId):'')+'<button class="ghost-btn" type="button" data-viewing-stop>Interrompi visione</button><p data-viewing-status role="status"></p></section></div>';
+  app.innerHTML='<div class="shell">'+topbar()+'<section class="viewing-screen" tabindex="-1"><p class="viewing-eyebrow">Visione in corso</p><h1>'+esc(title.name)+'</h1><blockquote class="film-quote">'+(q?(q.text.trim()?'«'+esc(q.text)+'»':''):esc(standardQuote))+'</blockquote>'+(q?.speaker||q?.source?'<p class="quote-attribution">'+esc(q.speaker||'')+(platformUrl(q.source)?' <a class="quote-source" href="'+esc(platformUrl(q.source))+'" target="_blank" rel="noopener noreferrer" aria-label="Fonte della citazione">↗</a>':'')+'</p>':'')+'<p data-viewing-end></p><div class="viewing-timer" data-viewing-timer role="timer" aria-label="Tempo rimanente" aria-live="off"></div><p class="hint">Tempo stimato dall’apertura del link. Se la durata non è disponibile usiamo 60 minuti. Le pause sulla piattaforma non vengono rilevate.</p>'+(link?'<a class="ghost-btn" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Riapri '+esc(platform?.name||'la piattaforma')+' ↗</a>':'')+(link?reportLinkButton(current.titleId,current.platformId,current.id,current.sessionId):'')+'<button class="ghost-btn" type="button" data-viewing-stop>Interrompi visione</button><p data-viewing-status role="status"></p></section></div>';
   clock();screen().focus({preventScroll:true});return true;
  }
  async function refresh(showPage=false){
