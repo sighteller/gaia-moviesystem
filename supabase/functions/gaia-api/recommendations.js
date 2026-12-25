@@ -46,9 +46,15 @@ export function beginSession(model,id,titles,seeds=[],now=Date.now()){
   scores.sort((a,b)=>b.score-a.score||a.titleId.localeCompare(b.titleId));
   // Small catalogs still reserve candidates for rediscovery.
   const middle=Math.max(1,Math.floor(scores.length*.5));
-  const bottom=Math.max(middle,Math.floor(scores.length*.8));
-  model.current={id,at:new Date(now).toISOString(),scores,entries:[],
-    inspirationIds:scores.slice(middle).map(s=>s.titleId),underdogIds:scores.slice(bottom).map(s=>s.titleId)};
+  const known=scores.filter(s=>s.history>0).sort((a,b)=>(b.history+b.initial)-(a.history+a.initial)||a.titleId.localeCompare(b.titleId));
+  const champion=scores[0]?.titleId;
+  const memoryPool=known.filter(s=>scores.length<3||s.titleId!==champion).slice(0,Math.max(1,Math.ceil(known.length/2)));
+  memoryPool.sort((a,b)=>(a.recent+a.repeatPoints)-(b.recent+b.repeatPoints)||(b.history+b.initial)-(a.history+a.initial)||a.titleId.localeCompare(b.titleId));
+  const memory=memoryPool[0]?.titleId;
+  const discoveryPool=scores.slice(middle).filter(s=>s.titleId!==memory&&(scores.length<3||s.titleId!==champion));
+  const fallback=scores.filter(s=>s.titleId!==memory&&(scores.length<3||s.titleId!==champion));
+  const discovery=(discoveryPool.length?discoveryPool:fallback).map(s=>({id:s.titleId,offers:model.exposures.filter(e=>e.titleId===s.titleId).length,last:model.exposures.filter(e=>e.titleId===s.titleId).at(-1)?.sequence||0})).sort((a,b)=>a.offers-b.offers||a.last-b.last||a.id.localeCompare(b.id))[0]?.id;
+  model.current={id,at:new Date(now).toISOString(),scores,entries:[],opening:[...(memory?[{titleId:memory,kind:'underdog'}]:[]),...(discovery?[{titleId:discovery,kind:'inspiration'}]:[])],inspirationIds:scores.slice(middle).map(s=>s.titleId),underdogIds:memoryPool.map(s=>s.titleId)};
   return model.current;
 }
 function specialCandidate(model,ids,available){
@@ -65,23 +71,12 @@ function specialCandidate(model,ids,available){
 }
 export function nextProposal(model,titles,now=Date.now(),preferredId=null){
   if(!model.current)throw new Error('Start a recommendation session first');
-  const available=new Set(titles.map(t=>t.id));
-  const used=new Set(model.current.entries.map(e=>e.titleId));
-  const sequence=model.totalShown+1;
-  let kind='regular',id;
-  if(preferredId&&available.has(preferredId)&&!used.has(preferredId))id=preferredId;
-  if(!id&&sequence%RULES.underdogEvery===0){
-    id=specialCandidate(model,model.current.underdogIds,available);if(id)kind='underdog';
-  }else if(!id&&sequence%RULES.inspirationEvery===0){
-    id=specialCandidate(model,model.current.inspirationIds,available);if(id)kind='inspiration';
-  }
-  if(!id)id=model.current.scores.find(s=>available.has(s.titleId)&&!used.has(s.titleId)&&!model.previousSpecials.includes(s.titleId))?.titleId;
+  const available=new Set(titles.map(t=>t.id)),used=new Set(model.current.entries.map(e=>e.titleId));let kind='regular',id;
+  if(preferredId&&available.has(preferredId)&&!used.has(preferredId)){id=preferredId;model.current.direct=true;}
+  if(!id&&!model.current.direct){const opening=(model.current.opening||[]).find(e=>available.has(e.titleId)&&!used.has(e.titleId));if(opening){id=opening.titleId;kind=opening.kind;}}
+  if(!id)id=model.current.scores.find(s=>available.has(s.titleId)&&!used.has(s.titleId))?.titleId;
   if(!id)return null;
-  const s=model.current.scores.find(s=>s.titleId===id);
-  const entry={titleId:id,kind,score:s?.score||0};
-  model.current.entries.push(entry);
-  // A returned proposal is committed only when the app actually renders it.
-  return entry;
+  const entry={titleId:id,kind,score:model.current.scores.find(s=>s.titleId===id)?.score||0};model.current.entries.push(entry);return entry;
 }
 export function recordExposure(model,entry,now=Date.now()){
   if(model.exposures.some(e=>e.sessionId===model.current.id&&e.titleId===entry.titleId))return false;

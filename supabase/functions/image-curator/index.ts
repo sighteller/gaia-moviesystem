@@ -48,6 +48,21 @@ Deno.serve(async req=>{
   try{
     const {action,payload={}}=await req.json();
     if(action==='status')return reply({tmdb:!!((await providerToken())||Deno.env.get('TMDB_API_KEY')),fanart:!!Deno.env.get('FANART_API_KEY')});
+    if(action==='seriesSeasons'){
+      checkRate(req);
+      if(!validId(payload.titleId))throw new HttpError(400,'Serie non valida.');
+      const title=(await remote('titles?select=id,tmdb_id,media_type,seasons_checked_at&active=eq.true&id=eq.'+payload.titleId))[0];
+      if(!title||title.media_type!=='series')throw new HttpError(404,'Serie non trovata.');
+      let warning='';
+      if(title.tmdb_id&&(!title.seasons_checked_at||Date.now()-Date.parse(title.seasons_checked_at)>30*86400000)){
+       try{const data=await tmdb('tv/'+title.tmdb_id+'?language=it-IT');
+        const seasons=(data.seasons||[]).filter((s:any)=>Number.isInteger(s.season_number)&&s.season_number>=0&&s.season_number<=999&&s.episode_count>0&&(!s.air_date||Date.parse(s.air_date)<=Date.now())).map((s:any)=>({number:s.season_number,name:s.season_number===0?'Speciali':'Stagione '+s.season_number}));
+        await remote('titles?id=eq.'+title.id+'&tmdb_id=eq.'+title.tmdb_id,{method:'PATCH',body:JSON.stringify({season_options:seasons,seasons_checked_at:new Date().toISOString()})});
+       }catch{warning='Non riesco ad aggiornare le stagioni da TMDb. Mostro quelle già registrate.';}
+      }
+      const seasons=await remote('rpc/gaia_series_options',{method:'POST',body:JSON.stringify({target_title:title.id})});
+      return reply({seasons,warning});
+    }
     if(action==='covers'){
       if(!validId(payload.titleId))throw new HttpError(400,'Titolo non valido.');
       const rows=await remote('cover_candidates?select='+coverFields+'&title_id=eq.'+payload.titleId+'&expires_at=gt.'+encodeURIComponent(new Date().toISOString())+'&order=created_at.asc&limit=24');
@@ -92,7 +107,7 @@ Deno.serve(async req=>{
     }
     if(action==='requestJellyfin'){
       checkFilmRequestRate(req);
-      if(!Number.isInteger(payload.tmdbId)||payload.tmdbId<=0||!['movie','series'].includes(payload.mediaType)||!['film','animation'].includes(payload.category)||!Array.isArray(payload.platformIds)||payload.platformIds.length>5||!payload.platformIds.every(validId)||(payload.candidateId&&!validId(payload.candidateId)))throw new HttpError(400,'Richiesta Jellyfin non valida.');
+      if(!Number.isInteger(payload.tmdbId)||payload.tmdbId<=0||!['movie','series'].includes(payload.mediaType)||!['film','animation','musical'].includes(payload.category)||!Array.isArray(payload.platformIds)||payload.platformIds.length>5||!payload.platformIds.every(validId)||(payload.candidateId&&!validId(payload.candidateId)))throw new HttpError(400,'Richiesta Jellyfin non valida.');
       const saved=await remote('rpc/request_jellyfin_curated_title',{method:'POST',body:JSON.stringify({provider_id:payload.tmdbId,provider_type:payload.mediaType,candidate_id:payload.candidateId||null,title_category:payload.category,platform_ids:payload.platformIds})});
       if(saved.mailId)await flushAvailabilityMail((name:string,p:any)=>remote('rpc/'+name,{method:'POST',body:JSON.stringify(p)}),saved.mailId).catch(()=>{});
       return reply({titleId:saved.titleId,created:saved.created,alreadyAvailable:saved.alreadyAvailable||false,alreadyRequested:saved.alreadyRequested||false,notification:saved.mailId?'queued':null});
@@ -105,7 +120,7 @@ Deno.serve(async req=>{
     }
     if(action==='request'){
       checkFilmRequestRate(req);
-      if(!['animation','film'].includes(payload.category))throw new HttpError(400,'Scegli una categoria.');
+      if(!['animation','film','musical'].includes(payload.category))throw new HttpError(400,'Scegli una categoria.');
       const saved=await remote('rpc/request_public_curated_title',{method:'POST',body:JSON.stringify({candidate_id:payload.candidateId,title_category:payload.category})});
       let notification='not_configured';
       const key=Deno.env.get('RESEND_API_KEY'),from=Deno.env.get('FILM_REQUEST_EMAIL_FROM'),to=Deno.env.get('FILM_REQUEST_EMAIL_TO');
@@ -129,7 +144,7 @@ Deno.serve(async req=>{
       }
       return reply({...saved,notification});
     }
-    if(!['animation','film'].includes(payload.category)||!Array.isArray(payload.platformIds)||!payload.platformIds.length||payload.platformIds.length>5||!payload.platformIds.every(validId))throw new HttpError(400,'Scegli categoria e piattaforme.');
+    if(!['animation','film','musical'].includes(payload.category)||!Array.isArray(payload.platformIds)||!payload.platformIds.length||payload.platformIds.length>5||!payload.platformIds.every(validId))throw new HttpError(400,'Scegli categoria e piattaforme.');
     const saved=await remote('rpc/add_public_curated_title',{method:'POST',body:JSON.stringify({candidate_id:payload.candidateId,title_category:payload.category,platform_ids:payload.platformIds})});
     return reply({titleId:saved});
   }catch(e){return reply({error:e instanceof HttpError?e.message:'Servizio temporaneamente non disponibile.'},e instanceof HttpError?e.status:500);}

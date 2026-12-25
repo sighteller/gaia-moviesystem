@@ -4,7 +4,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validateRequest(action,p){
  if(!uuid.test(p.deviceId||''))throw Object.assign(new Error('Invalid device'),{status:400});
  if(action==='recommendationStart'){
-  if(!uuid.test(p.requestId||'')||!['film','animation'].includes(p.category)||!Array.isArray(p.platformIds)||p.platformIds.length>20||p.platformIds.some(id=>!uuid.test(id))||(p.preferredId&&!uuid.test(p.preferredId)))throw Object.assign(new Error('Invalid start'),{status:400});
+  if(!uuid.test(p.requestId||'')||!['film','animation','musical'].includes(p.category)||(p.format!==undefined&&!['movie','series'].includes(p.format))||!Array.isArray(p.platformIds)||p.platformIds.length>20||p.platformIds.some(id=>!uuid.test(id))||(p.preferredId&&!uuid.test(p.preferredId)))throw Object.assign(new Error('Invalid start'),{status:400});
  }else if(action==='recommendationVerification'){
   return;
  }else if(action==='recommendationIdeas'){
@@ -15,6 +15,7 @@ export function validateRequest(action,p){
   if(p.history&&(!Array.isArray(p.history)||p.history.length>1000||p.history.some(id=>!uuid.test(id))))throw Object.assign(new Error('Invalid history'),{status:400});
   if(action==='recommendationNext'&&(!Number.isInteger(p.position)||p.position<0||p.position>1000))throw Object.assign(new Error('Invalid position'),{status:400});
   if(['recommendationShown','recommendationReject','recommendationUnreject','finalize'].includes(action)&&!uuid.test(p.titleId||''))throw Object.assign(new Error('Invalid title'),{status:400});
+  if(action==='finalize'&&p.seasonNumber!==undefined&&p.seasonNumber!==null&&(!Number.isInteger(p.seasonNumber)||p.seasonNumber<0||p.seasonNumber>999))throw Object.assign(new Error('Invalid season'),{status:400});
   if(action==='finalize'&&(!uuid.test(p.platformId||'')||!['limited','unlimited'].includes(p.mode)))throw Object.assign(new Error('Invalid choice'),{status:400});
  }
 }
@@ -47,12 +48,13 @@ export function createCentralHandler({rpc,catalog,now=()=>Date.now()}){
     if(prior.revision!==loaded.revision)continue;
     model.current=prior.model.current;
     const allowed=new Set(data.links.filter(l=>p.platformIds.includes(l.platform_id)).map(l=>l.title_id));
-    const eligible=rootTitles.filter(t=>t.category===p.category&&allowed.has(t.id));
+    const eligible=rootTitles.filter(t=>t.category===p.category&&(!p.format||t.media_type===p.format)&&allowed.has(t.id));
+    if(p.preferredId&&!eligible.some(t=>t.id===p.preferredId))throw Object.assign(new Error('Unavailable title'),{status:409});
     if(!eligible.length)return {session:null,proposal:null};
     beginSession(model,sessionId,eligible,seeds,now());
     proposal=nextProposal(model,eligible,now(),p.preferredId);
     if(!proposal)return {session:null,proposal:null};
-    newSession={category:p.category,platformIds:p.platformIds};position=0;
+    newSession={category:p.category,format:p.format||null,platformIds:p.platformIds};position=0;
    }else{
     if(!loaded.session||!model.current)throw Object.assign(new Error('Session not found'),{status:403});
     if(loaded.session.status!=='active'&&action!=='finalize')throw Object.assign(new Error('Session closed'),{status:409});
@@ -88,7 +90,8 @@ export function createCentralHandler({rpc,catalog,now=()=>Date.now()}){
        const previous=model.choices.at(-1),closed=priorViewing.lastViewing;
        if(previous&&closed?.dismissed&&closed.endedAt&&closed.sessionId===previous.sessionId)previous.expectedEndAt=closed.endedAt;
        const clicked=Date.parse(p.clickedAt);const at=Number.isFinite(clicked)&&Math.abs(clicked-now())<300000?clicked:now();const isNew=recordChoice(model,title,at);
-       choice={titleId:p.titleId,platformId:p.platformId,mode:p.mode,at:new Date(at).toISOString(),isNew};
+       if(title.media_type!=='series'&&p.seasonNumber!=null)throw Object.assign(new Error('Invalid season for movie'),{status:400});
+       choice={titleId:p.titleId,platformId:p.platformId,mode:p.mode,at:new Date(at).toISOString(),isNew,seasonNumber:p.seasonNumber??null};
       }else throw Object.assign(new Error('Unknown action'),{status:400});
      }
     }

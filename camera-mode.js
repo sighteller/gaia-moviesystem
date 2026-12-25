@@ -71,7 +71,7 @@ export function initCameraMode({app,isMuted,getContext,onOffer,onAsk,onChoose,on
  function option(context,index=flow.index){return context?.options?.[index];}
  async function handle(event,context,ticket){
   if(!event)return;const selected=option(context,event.index);if(!selected)return;
-  if(event.type==='offer'){onOffer?.(context,selected);if(selected.silent){if(promptAudio.isBusy())stopSpeech();text(question,`${selected.label}?`);}else speak(selected.question||`${selected.label}?`,context.kind==='movie'?'watch':context.kind==='categories'?(selected.id==='animation'?'animation':'live-action'):null);return;}
+  if(event.type==='offer'){onOffer?.(context,selected);if(selected.silent){if(promptAudio.isBusy())stopSpeech();text(question,`${selected.label}?`);}else speak(selected.question||`${selected.label}?`,context.kind==='movie'?'watch':context.kind==='categories'?(selected.id==='animation'?'animation':selected.id==='film'?'live-action':null):null);return;}
   if(event.type==='cancel'){onCancel?.(context);stopSpeech();text(question,`Riprendiamo da ${selected.label}.`);return;}
   if(event.type==='ask'){
    rendering=true;

@@ -2,7 +2,7 @@ import {flushAvailabilityMail} from './availability-mailer.js';
 import {createCentralHandler} from './central.js';
 
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://sighteller.github.io",
   "Access-Control-Allow-Headers": "content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };

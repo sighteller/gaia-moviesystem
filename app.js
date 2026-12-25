@@ -3,9 +3,9 @@ import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-inp
 import {createSelectionAudio} from './selection-audio.js?v=20261205alerts';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
-import {initViewing} from './viewing.js?v=20261222timer';
+import {initViewing} from './viewing.js?v=flow1';
 import {initMenuKeyboard} from './menu-keyboard.js?v=backspace1';
-import {initCameraMode} from './camera-mode.js?v=20261205alerts';
+import {initCameraMode} from './camera-mode.js?v=flow1';
 import {initStatistics} from './statistics.js?v=20261112rankings';
 import {initCatalogSearch} from './catalog-search.js?v=backspace1';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
@@ -13,7 +13,7 @@ import {buildSeriesIndex} from './series-catalog.js?v=20261004series';
 import { effectiveQuote, standardQuote } from './title-quotes.js?v=20261120audioquotes';
 import { recordConsultation, choiceMessageHtml, platformUrl } from './choice-summary.js?v=20261002proposals';
 import { mountCoverPicker } from './cover-picker.js?v=20261001i';
-import { initFeatures } from './features.js?v=20261211jellyfinrequests';
+import { initFeatures } from './features.js?v=flow1';
 import { mountJellyfinSync } from './jellyfin-sync.js?v=20261002settings';
 const API_URL = 'https://mahjewznwqvdgtdjtekc.supabase.co/functions/v1/gaia-api';
 
@@ -21,7 +21,7 @@ initRemoteFallbacks();
 const app = document.querySelector('#app');
 const state = {
   titles: [], platforms: [], links: [], quotes: [],
-  category: null, filteredTitles: [], index: 0, dailyBlockedTitleIds:[],
+  category: null, contentFormat:null, selectedSeason:null, seasonChosen:false, filteredTitles: [], index: 0, dailyBlockedTitleIds:[],
   selectedPlatformIds: JSON.parse(localStorage.getItem('gaia_platforms') || 'null'),
   muted: localStorage.getItem('gaia_muted') === '1',
   session: null, history: [], confirmPlatform: null, currentAudio: null, navigating:false, pendingMode:null,
@@ -107,6 +107,7 @@ async function resumeSessionIfAny() {
   state.session = session;
   state.history = session.navigation_history || [];
   state.category = session.category;
+  state.contentFormat=session.content_format||null;
   state.selectedPlatformIds = session.enabled_platform_ids || state.selectedPlatformIds;
   buildFilteredTitles();
   const idx = state.filteredTitles.findIndex(t => t.id === session.current_title_id);
@@ -143,7 +144,7 @@ function renderIntro(){
   if(state.platformRetry){linkProblems.showRetry(state.platformRetry);return;}
   if(viewingController.isActive()){viewingController.show();return;}
   menuKeyboard.reset();
-  state.category=null;state.session=null;
+  state.category=null;state.session=null;state.contentFormat=null;state.selectedSeason=null;state.seasonChosen=false;
   if(state.currentAudio){state.currentAudio.pause();state.currentAudio=null;}
   app.innerHTML=`<div class="shell">${topbar()}<section class="intro-screen"><h1 class="intro-greeting"><span data-typewriter>Ciao Gaia!</span><span class="intro-question"><span data-typewriter>che</span>${homeCarousel()}<span data-typewriter>film</span></span><span data-typewriter>vediamo oggi?</span></h1><button class="intro-start" data-action="categories">Cominciamo <svg class="return-glyph" aria-hidden="true" viewBox="0 0 20.35 16.2"><path fill="currentColor" d="M6.07,16.2L0,10.23l6.07-5.97v11.94ZM4.13,11.68v-2.89h16.16v2.89H4.13ZM12.6,2.93V0h7.69v2.93h-7.69ZM17.46,11.68V0h2.89v11.68h-2.89Z"/></svg></button></section></div>`;
   manualPrompt();
@@ -157,23 +158,47 @@ function renderIntro(){
   }
 }
 
-function renderCategories(selectedCategory='animation'){
+function renderCategories(selectedCategory='film'){
   choiceAlertAudio.stop();
   menuKeyboard.reset();
-  state.category = null; state.session = null;
+  state.category = null; state.session = null; state.contentFormat=null;state.selectedSeason=null;state.seasonChosen=false;
   if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
-  app.innerHTML = `<div class="shell">${topbar()}<div class="hero-center category-screen"><div class="category-grid">
-    <button class="category-card" data-category="animation"><h2>Animazione</h2><p>Film e serie animate</p></button>
-    <button class="category-card" data-category="film"><h2>Film</h2><p>Film e serie con persone reali</p></button>
+  app.innerHTML = `<div class="shell">${topbar()}<div class="hero-center category-screen"><div class="category-grid categories-three">
+    <button class="category-card" data-category="film"><h2>Film</h2><p>Storie con persone reali</p></button>
+    <button class="category-card" data-category="animation"><h2>Cartoni</h2><p>Film e serie animate</p></button>
+    <button class="category-card" data-category="musical"><h2>Musical</h2><p>I musical scelti per Gaia</p></button>
   </div></div></div>`;
-  chooseCategory(app.querySelector(`[data-category="${selectedCategory==='film'?'film':'animation'}"]`),true);
+  chooseCategory(app.querySelector(`[data-category="${['film','animation','musical'].includes(selectedCategory)?selectedCategory:'film'}"]`),true);
 }
 
+function renderFormats(category=state.category){
+  selectionAudio.stop();menuKeyboard.reset();state.category=category;state.session=null;state.selectedSeason=null;state.seasonChosen=false;
+  app.innerHTML=`<div class="shell">${topbar()}<section class="hero-center format-screen"><div><h1 class="step-heading">Film lungo o episodi?</h1><div class="category-grid">
+   <button class="category-card" data-format="movie"><h2>Film lungo</h2><p>Un film da vedere insieme</p></button>
+   <button class="category-card" data-format="series"><h2>Episodi</h2><p>Scegli una serie e la stagione</p></button>
+  </div></div></section></div>`;
+  chooseCategory(app.querySelector(`[data-format="${state.contentFormat==='series'?'series':'movie'}"]`),true);
+}
+async function renderSeasons(){
+  const title=currentTitle();if(!title||!state.session)return;
+  selectionAudio.stop();state.navigating=true;state.selectedSeason=null;state.seasonChosen=false;
+  const sessionId=state.session.id;
+  app.innerHTML=`<div class="shell">${topbar()}<section class="hero-center season-screen" data-title="${title.id}"><div><h1 class="step-heading">${escapeHtml(title.name)} · Quale stagione?</h1><p class="season-status" role="status">Carico le stagioni…</p><div class="category-grid season-grid"></div></div></section></div>`;
+  let seasons=[],warning='';
+  try{const response=await fetch('https://mahjewznwqvdgtdjtekc.supabase.co/functions/v1/image-curator',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'seriesSeasons',payload:{titleId:title.id}}),signal:AbortSignal.timeout(18000)});const result=await response.json();if(!response.ok||result.error)throw Error(result.error||'Stagioni non disponibili');seasons=(result.seasons||[]).sort((a,b)=>(a.number===0?Infinity:a.number)-(b.number===0?Infinity:b.number));warning=result.warning||'';}
+  catch{warning='Non riesco a recuperare le stagioni. Puoi proseguire con la raccolta completa.';}
+  finally{state.navigating=false;}
+  const screen=app.querySelector('.season-screen');if(!screen||state.session?.id!==sessionId)return;
+  screen.querySelector('.season-status').textContent=warning||(seasons.length?'Scegli qui la stagione. Poi qualcuno la aprirà nella piattaforma.':'Le stagioni di questa raccolta non sono ancora identificate.');
+  screen.querySelector('.season-grid').innerHTML=seasons.length?seasons.map(season=>`<button class="category-card" data-season="${season.number}"><h2>${escapeHtml(season.name)}</h2></button>`).join(''):'<button class="category-card" data-season="none"><h2>Raccolta completa</h2><p>Stagione non indicata</p></button>';
+  chooseCategory(screen.querySelector('.category-card'),true);
+}
+function chooseSeason(value){state.selectedSeason=value==='none'?null:Number(value);state.seasonChosen=true;finishTitleChoice();}
 function chooseCategory(button,focus=false){
   if(!button)return;
   const changed=!button.classList.contains('preselected');
   document.querySelectorAll('.category-card').forEach(b=>b.classList.toggle('preselected',b===button));
-  if(focus)button.focus({preventScroll:true});
+  if(focus){button.focus({preventScroll:true});if(button.closest('.season-screen'))button.scrollIntoView({block:'nearest'});}
   if(changed&&!cameraMode.isActive())selectionAudio.speak(button.querySelector('h2')?.textContent||button.textContent);
 }
 app.addEventListener('pointerover',e=>{const b=e.target.closest('.category-card');if(b)chooseCategory(b,true);});
@@ -196,20 +221,21 @@ function renderSettings(){
 
 function buildFilteredTitles(){
   const allowed = new Set(state.links.filter(l => state.selectedPlatformIds.includes(l.platform_id)).map(l => l.title_id));
-  state.filteredTitles = state.titles.filter(t => t.category === state.category && allowed.has(t.id) && !state.dailyBlockedTitleIds.includes(t.id));
+  state.filteredTitles = state.titles.filter(t => t.category === state.category && (!state.contentFormat||t.media_type===state.contentFormat) && allowed.has(t.id) && !state.dailyBlockedTitleIds.includes(t.id));
 }
 
-async function startSession(category,titleId=null){
+async function startSession(category,titleId=null,format=null){
   if(viewingController.isActive()){viewingController.show();return;}
   if(state.navigating)return;
   menuKeyboard.reset();
-  state.category=category;
+  state.category=category;state.contentFormat=titleId?(state.titles.find(t=>t.id===titleId)?.media_type||format):format||state.contentFormat;
+  state.selectedSeason=null;state.seasonChosen=false;
   state.navigating=true;
   try{
     await loadData();buildFilteredTitles();
     if(!state.filteredTitles.length){renderEmpty();return;}
     if(titleId&&state.dailyBlockedTitleIds.includes(titleId)){renderEmpty();return;}
-    const result=await call('recommendationStart',{deviceId:deviceId(),requestId:crypto.randomUUID(),category,platformIds:state.selectedPlatformIds,preferredId:titleId});
+    const result=await call('recommendationStart',{deviceId:deviceId(),requestId:crypto.randomUUID(),category,format:state.contentFormat||undefined,platformIds:state.selectedPlatformIds,preferredId:titleId});
     if(!result.session||!result.proposal){renderEmpty();return;}
     state.session=result.session;state.recommendationMode=result.mode;state.history=[];
     state.proposalEntries=[result.proposal];state.shownIds=new Set();state.shownPromise=null;state.shownSignature=null;
@@ -303,7 +329,7 @@ async function changeMovie(direction,recordNo=true){
     if(state.session?.id!==sessionId||!stage?.isConnected)return;
     // The display acknowledgement stores actual navigation centrally after rendering.
     if(state.session?.id!==sessionId||!stage.isConnected)return;
-    state.history=history;state.index=index;
+    state.history=history;state.index=index;state.selectedSeason=null;state.seasonChosen=false;
     await refreshMovie(stage,direction);
   }catch(err){if(stage?.isConnected)stage.querySelector('.navigation-status').textContent='Non riesco a cambiare titolo. Riprova.';console.error(err);}
   finally{state.navigating=false;if(stage?.isConnected){stage.removeAttribute('aria-busy');stage.querySelector('[data-action="next"]').disabled=false;stage.querySelector('[data-action="previous"]').disabled=!state.history.length;}}
@@ -341,14 +367,16 @@ function backSelection(){
   if(app.querySelector('.movie-stage[data-confirming]')){cancelConfirm();return true;}
   if(app.querySelector('.platform-list')&&state.session){
     state.pendingMode=null;state.confirmPlatform=null;
-    if(cameraMode.isActive()){renderMovie();renderConfirm();}else renderMode();
+    if(cameraMode.isActive()){state.seasonChosen=false;state.selectedSeason=null;if(currentTitle()?.media_type==='series')renderSeasons();else{renderMovie();renderConfirm();}}else renderMode();
     return true;
   }
-  if(app.querySelector('.mode-grid')&&state.session){renderMovie();return true;}
-  if(app.querySelector('.movie-stage')){renderCategories(state.category||'animation');return true;}
+  if(app.querySelector('.mode-grid')&&state.session){if(currentTitle()?.media_type==='series'){renderSeasons();}else renderMovie();return true;}
+  if(app.querySelector('.season-screen')&&state.session){state.selectedSeason=null;state.seasonChosen=false;renderMovie();return true;}
+  if(app.querySelector('.format-screen')){renderCategories(state.category||'film');return true;}
+  if(app.querySelector('.movie-stage')){renderFormats(state.category);return true;}
   if(app.querySelector('.category-screen')){renderIntro();return true;}
   if(app.querySelector('.intro-screen'))return true;
-  if(state.category&&!state.session){renderCategories(state.category);return true;}
+  if(state.category&&!state.session){renderFormats(state.category);return true;}
   return false;
 }
 function cancelConfirm(){
@@ -362,7 +390,7 @@ function renderPlatformSummary(mode,savedPlatform=null,announce=true){
   const t=currentTitle();const ps=availablePlatformsForTitle(t);const count=state.consultation.titleIds.length;
   const link=savedPlatform?state.links.find(l=>l.title_id===t.id&&l.platform_id===savedPlatform.id):null;
   const url=platformUrl(link?.url);
-  app.innerHTML=`<div class="shell">${topbar()}<div class="hero-center"><div class="empty choice-result"><h2 class="choice-message">${choiceMessageHtml(count)}</h2><p class="quote-attribution">${escapeHtml(t.name)}</p><h3>Dove lo guardiamo?</h3>${!ps.length?'<p>Nessun collegamento disponibile per questo titolo.</p>':''}<div class="platform-list">${ps.map((p,i)=>{const href=platformUrl(state.links.find(l=>l.title_id===t.id&&l.platform_id===p.id)?.url);const chosen=savedPlatform?.id===p.id;const label=`${escapeHtml(p.name)} <kbd>${i+1}</kbd>`;const report=href?reportLinkButton(t.id,p.id,'',state.session?.id||''):'';return href&&(!savedPlatform||chosen)?`<div class="platform-choice"><a class="platform-option ${chosen?'selected':''}" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none" data-choice-platform="${p.id}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>${report}</div>`:`<button class="platform-option ${chosen?'selected':''}" data-choice-platform="${p.id}" ${savedPlatform?'disabled':''}>${label}</button>`;}).join('')}</div><p class="choice-status" role="status"></p>${savedPlatform&&!url?'<p>Il collegamento diretto a questa piattaforma non è ancora configurato.</p>':''}<button class="ghost-btn" data-action="home">Torna a Gaia</button></div></div></div>`;
+  app.innerHTML=`<div class="shell">${topbar()}<div class="hero-center"><div class="empty choice-result"><h2 class="choice-message">${choiceMessageHtml(count)}</h2><p class="quote-attribution">${escapeHtml(t.name)}${state.selectedSeason!==null?' · '+(state.selectedSeason===0?'Speciali':'Stagione '+state.selectedSeason):''}</p><h3>Dove lo guardiamo?</h3>${!ps.length?'<p>Nessun collegamento disponibile per questo titolo.</p>':''}<div class="platform-list">${ps.map((p,i)=>{const href=platformUrl(state.links.find(l=>l.title_id===t.id&&l.platform_id===p.id)?.url);const chosen=savedPlatform?.id===p.id;const label=`${escapeHtml(p.name)} <kbd>${i+1}</kbd>`;const report=href?reportLinkButton(t.id,p.id,'',state.session?.id||''):'';return href&&(!savedPlatform||chosen)?`<div class="platform-choice"><a class="platform-option ${chosen?'selected':''}" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none" data-choice-platform="${p.id}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>${report}</div>`:`<button class="platform-option ${chosen?'selected':''}" data-choice-platform="${p.id}" ${savedPlatform?'disabled':''}>${label}</button>`;}).join('')}</div><p class="choice-status" role="status"></p>${savedPlatform&&!url?'<p>Il collegamento diretto a questa piattaforma non è ancora configurato.</p>':''}<button class="ghost-btn" data-action="home">Torna a Gaia</button></div></div></div>`;
   if(announce)selectionAudio.speak('Dove lo guardiamo?');
 }
 
@@ -386,6 +414,10 @@ function activateCameraPlatform(id){
   button.click();return true;
 }
 function confirmTitleChoice(){
+  if(currentTitle()?.media_type==='series'&&!state.seasonChosen)return renderSeasons();
+  return finishTitleChoice();
+}
+function finishTitleChoice(){
   if(!cameraMode.isActive()){renderMode();return;}
   const platforms=availablePlatformsForTitle(currentTitle());
   renderPlatformSummary('unlimited',null,false);
@@ -407,6 +439,7 @@ async function finalize(mode){
     sessionId,
     deviceId: deviceId(),
     titleId: t.id,
+    seasonNumber:state.selectedSeason,
     platformId: p.id,
     mode,
     expectedEndAt: expected?.toISOString() || null
@@ -466,7 +499,9 @@ app.addEventListener('click', async e => {
     if (i >= 0) state.selectedPlatformIds.splice(i, 1); else state.selectedPlatformIds.push(id);
     savePlatformFilter(); const selected=state.selectedPlatformIds.includes(id);b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected)); return;
   }
-  if (b.dataset.category) return startSession(b.dataset.category);
+  if (b.dataset.category) return renderFormats(b.dataset.category);
+  if (b.dataset.format) return startSession(state.category,null,b.dataset.format);
+  if (b.dataset.season!==undefined) return chooseSeason(b.dataset.season);
   if (b.dataset.action === 'categories') return renderCategories();
   if(b.dataset.mode)return renderPlatformSummary(b.dataset.mode);
 
@@ -529,6 +564,10 @@ function cameraContext(){
   if(app.querySelector('.intro-screen'))return {key:'intro',kind:'intro',options:[{id:'start',label:'cominciare',question:'Ciao Gaia! Vuoi cominciare?'}]};
   const categories=[...app.querySelectorAll('[data-category]')].filter(b=>!b.disabled);
   if(categories.length)return {key:'categories',kind:'categories',options:categories.map(b=>({id:b.dataset.category,label:b.querySelector('h2')?.textContent||b.textContent.trim()}))};
+  const formats=[...app.querySelectorAll('[data-format]')].filter(b=>!b.disabled);
+  if(formats.length)return {key:'format:'+state.category,kind:'formats',options:formats.map(b=>({id:b.dataset.format,label:b.querySelector('h2').textContent}))};
+  const seasons=[...app.querySelectorAll('[data-season]')].filter(b=>!b.disabled);
+  if(seasons.length)return {key:'seasons:'+state.session?.id,kind:'seasons',options:seasons.map(b=>({id:b.dataset.season,label:b.querySelector('h2').textContent}))};
   const stage=app.querySelector('.movie-stage'),title=currentTitle();
   if(stage&&state.session&&title)return {key:`movie:${state.session.id}:${title.id}:${state.history.length}`,kind:'movie',confirming:!!stage.dataset.confirming,options:[{id:title.id,label:title.name,silent:!!state.currentAudio&&!state.currentAudio.paused}]};
   return null;
@@ -536,14 +575,16 @@ function cameraContext(){
 function clearCameraHighlight(){app.querySelectorAll('.camera-selected').forEach(b=>b.classList.remove('camera-selected'));}
 const cameraMode=initCameraMode({
   app,isMuted:()=>state.muted,getContext:cameraContext,
-  onOffer:(context,option)=>{clearCameraHighlight();if(context.kind==='categories')app.querySelectorAll('[data-category]').forEach(b=>b.classList.toggle('camera-selected',b.dataset.category===option.id));},
+  onOffer:(context,option)=>{clearCameraHighlight();if(['categories','formats','seasons'].includes(context.kind)){const attr=context.kind==='categories'?'category':context.kind==='formats'?'format':'season';app.querySelectorAll('[data-'+attr+']').forEach(b=>{b.classList.toggle('camera-selected',b.dataset[attr]===option.id);if(b.dataset[attr]===option.id&&context.kind==='seasons')b.scrollIntoView({block:'nearest'});});}},
   onAsk:async context=>{if(cameraContext()?.key!==context.key)return;if(context.kind==='movie'){state.currentAudio?.pause();await renderConfirm();}},
   onChoose:async(context,option)=>{
     if(cameraContext()?.key!==context.key)return false;
     clearCameraHighlight();
     if(context.kind==='intro'){renderCategories();return true;}
-    if(context.kind==='categories'){await startSession(option.id);return cameraContext()?.key!==context.key;}
-    if(context.kind==='movie'&&app.querySelector('.movie-stage[data-confirming]')){confirmTitleChoice();return true;}
+    if(context.kind==='categories'){renderFormats(option.id);return true;}
+    if(context.kind==='formats'){await startSession(state.category,null,option.id);return cameraContext()?.key!==context.key;}
+    if(context.kind==='seasons'){chooseSeason(option.id);return true;}
+    if(context.kind==='movie'&&app.querySelector('.movie-stage[data-confirming]')){await confirmTitleChoice();return true;}
     return false;
   },
   onAdvance:async context=>{if(cameraContext()?.key!==context.key||context.kind!=='movie')return false;await nextMovie(false);return cameraContext()?.key!==context.key;},
