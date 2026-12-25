@@ -1,4 +1,4 @@
-import {createSelectionAudio} from './selection-audio.js?v=cameraend1';
+import {createSelectionAudio} from './selection-audio.js?v=selectionaudio1';
 import {BrowserFaceEngine} from './browser-face-engine.js?v=20261120browser';
 import {savedModel,refreshSharedModel,modelLabel} from './browser-model-store.js?v=20261120shared';
 import {normalizeReference,averagePosition,positionHint} from './camera-position-core.js?v=20261117';
