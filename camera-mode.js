@@ -1,9 +1,9 @@
-import {createSelectionAudio} from './selection-audio.js?v=20261205alerts';
+import {createSelectionAudio} from './selection-audio.js?v=cameraend1';
 import {BrowserFaceEngine} from './browser-face-engine.js?v=20261120browser';
 import {savedModel,refreshSharedModel,modelLabel} from './browser-model-store.js?v=20261120shared';
 import {normalizeReference,averagePosition,positionHint} from './camera-position-core.js?v=20261117';
 import {CameraChoiceFlow,CHOICE_DURATIONS,DEFAULT_CHOICE_SECONDS,YES_SELECTION_MS} from './camera-choice-flow.js?v=20261205camera';
-export function initCameraMode({app,isMuted,getContext,onOffer,onAsk,onChoose,onAdvance,onCancel,onStop,onManageModel,modelSource={savedModel,refresh:refreshSharedModel}}){
+export function initCameraMode({app,isMuted,getContext,onOffer,onAsk,onChoose,onAdvance,onCancel,onStop,onManageModel,onActivate,modelSource={savedModel,refresh:refreshSharedModel}}){
  const panel=document.createElement('aside');panel.className='camera-panel';panel.hidden=true;panel.setAttribute('aria-label','Webcam e risposte');
  panel.innerHTML=`<div class="camera-panel-head"><strong>Modalità webcam</strong><button type="button" data-camera-stop aria-label="Disattiva webcam">×</button></div>
  <div class="camera-preview"><video autoplay muted playsinline aria-label="Anteprima webcam"></video><div class="camera-position-guide" hidden aria-hidden="true"></div></div>
@@ -41,6 +41,7 @@ export function initCameraMode({app,isMuted,getContext,onOffer,onAsk,onChoose,on
   panel.hidden=!message;text(signal,'Webcam spenta');text(question,'');tell(message);guide.classList.remove('ready');sync();returnFocus();
  }
  async function start(){
+  onActivate?.();
   panel.hidden=false;panel.scrollTop=0;
   const ticket=++version;loading=true;sync();tell('Recupero il modello salvato sul sito…');
   try{

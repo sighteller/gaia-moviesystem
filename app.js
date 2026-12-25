@@ -1,11 +1,11 @@
 import {initLinkProblems,reportLinkButton} from './link-problems.js?v=backspace1';
 import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=backspace1';
-import {createSelectionAudio} from './selection-audio.js?v=20261205alerts';
+import {createSelectionAudio} from './selection-audio.js?v=cameraend1';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
 import {initViewing} from './viewing.js?v=flow1';
 import {initMenuKeyboard} from './menu-keyboard.js?v=backspace1';
-import {initCameraMode} from './camera-mode.js?v=flow1';
+import {initCameraMode} from './camera-mode.js?v=cameraend1';
 import {initStatistics} from './statistics.js?v=20261112rankings';
 import {initCatalogSearch} from './catalog-search.js?v=backspace1';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
@@ -21,7 +21,7 @@ initRemoteFallbacks();
 const app = document.querySelector('#app');
 const state = {
   titles: [], platforms: [], links: [], quotes: [],
-  category: null, contentFormat:null, selectedSeason:null, seasonChosen:false, filteredTitles: [], index: 0, dailyBlockedTitleIds:[],
+  category: null, contentFormat:null, selectedSeason:null, seasonChosen:false, choiceByCamera:false, filteredTitles: [], index: 0, dailyBlockedTitleIds:[],
   selectedPlatformIds: JSON.parse(localStorage.getItem('gaia_platforms') || 'null'),
   muted: localStorage.getItem('gaia_muted') === '1',
   session: null, history: [], confirmPlatform: null, currentAudio: null, navigating:false, pendingMode:null,
@@ -144,7 +144,7 @@ function renderIntro(){
   if(state.platformRetry){linkProblems.showRetry(state.platformRetry);return;}
   if(viewingController.isActive()){viewingController.show();return;}
   menuKeyboard.reset();
-  state.category=null;state.session=null;state.contentFormat=null;state.selectedSeason=null;state.seasonChosen=false;
+  state.category=null;state.session=null;state.contentFormat=null;state.selectedSeason=null;state.seasonChosen=false;state.choiceByCamera=false;
   if(state.currentAudio){state.currentAudio.pause();state.currentAudio=null;}
   app.innerHTML=`<div class="shell">${topbar()}<section class="intro-screen"><h1 class="intro-greeting"><span data-typewriter>Ciao Gaia!</span><span class="intro-question"><span data-typewriter>che</span>${homeCarousel()}<span data-typewriter>film</span></span><span data-typewriter>vediamo oggi?</span></h1><button class="intro-start" data-action="categories">Cominciamo <svg class="return-glyph" aria-hidden="true" viewBox="0 0 20.35 16.2"><path fill="currentColor" d="M6.07,16.2L0,10.23l6.07-5.97v11.94ZM4.13,11.68v-2.89h16.16v2.89H4.13ZM12.6,2.93V0h7.69v2.93h-7.69ZM17.46,11.68V0h2.89v11.68h-2.89Z"/></svg></button></section></div>`;
   manualPrompt();
@@ -161,7 +161,7 @@ function renderIntro(){
 function renderCategories(selectedCategory='film'){
   choiceAlertAudio.stop();
   menuKeyboard.reset();
-  state.category = null; state.session = null; state.contentFormat=null;state.selectedSeason=null;state.seasonChosen=false;
+  state.category = null; state.session = null; state.contentFormat=null;state.selectedSeason=null;state.seasonChosen=false;state.choiceByCamera=false;
   if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
   app.innerHTML = `<div class="shell">${topbar()}<div class="hero-center category-screen"><div class="category-grid categories-three">
     <button class="category-card" data-category="film"><h2>Film</h2><p>Storie con persone reali</p></button>
@@ -172,7 +172,7 @@ function renderCategories(selectedCategory='film'){
 }
 
 function renderFormats(category=state.category){
-  selectionAudio.stop();menuKeyboard.reset();state.category=category;state.session=null;state.selectedSeason=null;state.seasonChosen=false;
+  selectionAudio.stop();menuKeyboard.reset();state.category=category;state.session=null;state.selectedSeason=null;state.seasonChosen=false;state.choiceByCamera=false;
   app.innerHTML=`<div class="shell">${topbar()}<section class="hero-center format-screen"><div><h1 class="step-heading">Film lungo o episodi?</h1><div class="category-grid">
    <button class="category-card" data-format="movie"><h2>Film lungo</h2><p>Un film da vedere insieme</p></button>
    <button class="category-card" data-format="series"><h2>Episodi</h2><p>Scegli una serie e la stagione</p></button>
@@ -229,7 +229,7 @@ async function startSession(category,titleId=null,format=null){
   if(state.navigating)return;
   menuKeyboard.reset();
   state.category=category;state.contentFormat=titleId?(state.titles.find(t=>t.id===titleId)?.media_type||format):format||state.contentFormat;
-  state.selectedSeason=null;state.seasonChosen=false;
+  state.selectedSeason=null;state.seasonChosen=false;state.choiceByCamera=false;
   state.navigating=true;
   try{
     await loadData();buildFilteredTitles();
@@ -329,7 +329,7 @@ async function changeMovie(direction,recordNo=true){
     if(state.session?.id!==sessionId||!stage?.isConnected)return;
     // The display acknowledgement stores actual navigation centrally after rendering.
     if(state.session?.id!==sessionId||!stage.isConnected)return;
-    state.history=history;state.index=index;state.selectedSeason=null;state.seasonChosen=false;
+    state.history=history;state.index=index;state.selectedSeason=null;state.seasonChosen=false;state.choiceByCamera=false;
     await refreshMovie(stage,direction);
   }catch(err){if(stage?.isConnected)stage.querySelector('.navigation-status').textContent='Non riesco a cambiare titolo. Riprova.';console.error(err);}
   finally{state.navigating=false;if(stage?.isConnected){stage.removeAttribute('aria-busy');stage.querySelector('[data-action="next"]').disabled=false;stage.querySelector('[data-action="previous"]').disabled=!state.history.length;}}
@@ -367,7 +367,7 @@ function backSelection(){
   if(app.querySelector('.movie-stage[data-confirming]')){cancelConfirm();return true;}
   if(app.querySelector('.platform-list')&&state.session){
     state.pendingMode=null;state.confirmPlatform=null;
-    if(cameraMode.isActive()){state.seasonChosen=false;state.selectedSeason=null;if(currentTitle()?.media_type==='series')renderSeasons();else{renderMovie();renderConfirm();}}else renderMode();
+    if(cameraMode.isActive()||state.choiceByCamera){state.seasonChosen=false;state.selectedSeason=null;if(currentTitle()?.media_type==='series')renderSeasons();else{renderMovie();renderConfirm();}}else renderMode();
     return true;
   }
   if(app.querySelector('.mode-grid')&&state.session){if(currentTitle()?.media_type==='series'){renderSeasons();}else renderMovie();return true;}
@@ -418,7 +418,9 @@ function confirmTitleChoice(){
   return finishTitleChoice();
 }
 function finishTitleChoice(){
-  if(!cameraMode.isActive()){renderMode();return;}
+  if(!cameraMode.isActive()&&!state.choiceByCamera){renderMode();return;}
+  state.choiceByCamera=true;
+  cameraMode.stop();
   const platforms=availablePlatformsForTitle(currentTitle());
   renderPlatformSummary('unlimited',null,false);
   choiceAlertAudio.speak('Gaia ha scelto il film! Venite ad aiutarla a farlo partire?','choice-alert');
@@ -575,6 +577,7 @@ function cameraContext(){
 function clearCameraHighlight(){app.querySelectorAll('.camera-selected').forEach(b=>b.classList.remove('camera-selected'));}
 const cameraMode=initCameraMode({
   app,isMuted:()=>state.muted,getContext:cameraContext,
+  onActivate:()=>{if(state.muted){state.muted=false;localStorage.setItem('gaia_muted','0');app.querySelectorAll('[data-action="mute"]').forEach(b=>b.outerHTML=muteButton());}},
   onOffer:(context,option)=>{clearCameraHighlight();if(['categories','formats','seasons'].includes(context.kind)){const attr=context.kind==='categories'?'category':context.kind==='formats'?'format':'season';app.querySelectorAll('[data-'+attr+']').forEach(b=>{b.classList.toggle('camera-selected',b.dataset[attr]===option.id);if(b.dataset[attr]===option.id&&context.kind==='seasons')b.scrollIntoView({block:'nearest'});});}},
   onAsk:async context=>{if(cameraContext()?.key!==context.key)return;if(context.kind==='movie'){state.currentAudio?.pause();await renderConfirm();}},
   onChoose:async(context,option)=>{

@@ -10,7 +10,7 @@ export function promptRecording(text, key) {
   else if (normalized === 'ciao gaia vuoi cominciare' || normalized === 'vuoi cominciare') key = 'start';
   else if (normalized === 'sei sicura') key = 'confirm';
   else if (normalized === 'dove lo guardiamo') key = 'platform';
-  else if (normalized === 'animazione') key = 'animation';
+  else if (normalized === 'animazione' || normalized === 'cartoni') key = 'animation';
   else if (normalized === 'film') key = 'live-action';
   else if (normalized === 'buona visione') key = 'good-viewing';
   else if (normalized === 'sister non ho capito vuoi ripetere') key = 'repeat';
