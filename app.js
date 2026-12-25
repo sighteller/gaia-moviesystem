@@ -201,7 +201,7 @@ function chooseCategory(button,focus=false){
   if(focus){button.focus({preventScroll:true});if(button.closest('.season-screen'))button.scrollIntoView({block:'nearest'});}
   if(changed&&!cameraMode.isActive())selectionAudio.speak(button.querySelector('h2')?.textContent||button.textContent);
 }
-app.addEventListener('pointerover',e=>{const b=e.target.closest('.category-card');if(b)chooseCategory(b,true);});
+app.addEventListener('pointermove',e=>{const b=e.target.closest('.category-card');if(b)chooseCategory(b,true);});
 app.addEventListener('focusin',e=>{const b=e.target.closest('.category-card');if(b)chooseCategory(b);});
 
 function renderFilters(){
