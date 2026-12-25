@@ -39,3 +39,16 @@ const duplicateSeries={...series,id:'other-series',name:'Saranno famosi'};
 assert.equal(buildSeriesIndex([series,duplicateSeries,episodes[0]]).parents.size,0);
 assert.equal(catalogEntries([{...series,name:'Perché?' }],{query:'perche'}).entries.length,1);
 console.log('Series catalog grouping tests passed.');
+
+// Missing episode/season recordings must not mark a recorded series as missing audio.
+const recordedSeries={...series,audio_url:'https://example.com/series.webm'};
+const missingSeries={...series,id:'silent-series',name:'Serie senza voce'};
+const audioFixtures=[recordedSeries,...episodes,missingSeries,
+ {...film,audio_url:'https://example.com/film.webm'},unknown,
+ {id:'archived-audio',name:'Archiviato senza audio',media_type:'movie',active:false},
+ {id:'requested-audio',name:'Richiesta senza audio',media_type:'movie',active:true,request_status:'pending'}];
+assert.deepEqual(catalogEntries(audioFixtures,{filter:'no-audio'}).entries.map(e=>e.title.id).sort(),['silent-series','unknown']);
+assert.equal(catalogEntries(audioFixtures,{filter:'no-audio',query:'Apparenze'}).entries.length,0);
+assert.equal(catalogEntries([{...recordedSeries,audio_url:null},...episodes],{filter:'no-audio'}).entries[0].title.id,'series');
+assert.equal(catalogEntries(audioFixtures,{filter:'active'}).entries.find(e=>e.title.id==='series').children.length,3);
+console.log('Series audio completeness tests passed.');

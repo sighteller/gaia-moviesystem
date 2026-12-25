@@ -62,7 +62,8 @@ export function catalogEntries(titles, { query = '', filter = 'active', dirtyIds
     const children = index.children.get(title.id) || [];
     const rootHit = matchesName(title) && matchesFilter(title);
     // Preserve archived episode records inside a visible series; their status stays explicit.
-    const childHits = children.filter(child => matchesName(child) &&
+    // A series needs one recording for its name, not recordings for every episode or season.
+    const childHits = filter === 'no-audio' ? [] : children.filter(child => matchesName(child) &&
       (filter === 'active' ? matchesFilter(title) || matchesFilter(child) : matchesFilter(child)));
     if (!rootHit && !childHits.length) continue;
     entries.push({ title, children: rootHit ? children : childHits });
