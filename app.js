@@ -1,3 +1,4 @@
+import {createCameraRecordings} from './camera-recording.js?v=recordings1';
 import {initLinkProblems,reportLinkButton} from './link-problems.js?v=backspace1';
 import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=backspace1';
 import {createSelectionAudio} from './selection-audio.js?v=selectionaudio1';
@@ -5,7 +6,7 @@ import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
 import {initViewing} from './viewing.js?v=flow1';
 import {initMenuKeyboard} from './menu-keyboard.js?v=backspace1';
-import {initCameraMode} from './camera-mode.js?v=choiceprogress1';
+import {initCameraMode} from './camera-mode.js?v=recordings1';
 import {initStatistics} from './statistics.js?v=20261112rankings';
 import {initCatalogSearch} from './catalog-search.js?v=backspace1';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
@@ -212,9 +213,10 @@ function renderFilters(){
 function renderSettings(){
   if(app.querySelector('[data-overlay]'))return;
   cameraMode.stop();
-  app.insertAdjacentHTML('beforeend', `<div class="platform-panel" data-overlay="settings"><section class="platform-box settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-heading"><h2 id="settings-heading">Impostazioni</h2><div id="remote-settings"></div><div id="camera-model-settings"></div><h3>Catalogo completo</h3><p>Gestisci titoli, copertine, citazioni e piattaforme.</p><a class="ghost-btn" href="disponibilita.html">Gestisci catalogo</a><h3>Citazioni dei film</h3><p>Leggi le frasi scelte, aggiungi quelle che ricordi o usa la frase standard.</p><a class="ghost-btn" href="citazioni.html">Gestisci citazioni</a><div id="jellyfin-sync-panel"></div><button class="ghost-btn" data-action="close-settings">Fatto</button></section></div>`);
+  app.insertAdjacentHTML('beforeend', `<div class="platform-panel" data-overlay="settings"><section class="platform-box settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-heading"><h2 id="settings-heading">Impostazioni</h2><div id="remote-settings"></div><div id="camera-model-settings"></div><div id="camera-recording-settings"></div><h3>Catalogo completo</h3><p>Gestisci titoli, copertine, citazioni e piattaforme.</p><a class="ghost-btn" href="disponibilita.html">Gestisci catalogo</a><h3>Citazioni dei film</h3><p>Leggi le frasi scelte, aggiungi quelle che ricordi o usa la frase standard.</p><a class="ghost-btn" href="citazioni.html">Gestisci citazioni</a><div id="jellyfin-sync-panel"></div><button class="ghost-btn" data-action="close-settings">Fatto</button></section></div>`);
   mountRemoteSettings(app.querySelector('#remote-settings'));
   mountModelSettings(app.querySelector('#camera-model-settings'));
+  cameraRecordings.mountSettings(app.querySelector('#camera-recording-settings'));
   mountJellyfinSync(app.querySelector('#jellyfin-sync-panel'),loadData);
   app.querySelector('[data-action="close-settings"]').focus({preventScroll:true});
 }
@@ -420,7 +422,7 @@ function confirmTitleChoice(){
 function finishTitleChoice(){
   if(!cameraMode.isActive()&&!state.choiceByCamera){renderMode();return;}
   state.choiceByCamera=true;
-  cameraMode.stop();
+  cameraMode.stop('','film-confirmed');
   const platforms=availablePlatformsForTitle(currentTitle());
   renderPlatformSummary('unlimited',null,false);
   choiceAlertAudio.speak('Gaia ha scelto il film! Venite ad aiutarla a farlo partire?','choice-alert');
@@ -575,7 +577,9 @@ function cameraContext(){
   return null;
 }
 function clearCameraHighlight(){app.querySelectorAll('.camera-selected').forEach(b=>b.classList.remove('camera-selected'));}
+const cameraRecordings=createCameraRecordings({deviceId});
 const cameraMode=initCameraMode({
+  recordings:cameraRecordings,
   app,isMuted:()=>state.muted,getContext:cameraContext,
   onActivate:()=>{if(state.muted){state.muted=false;localStorage.setItem('gaia_muted','0');app.querySelectorAll('[data-action="mute"]').forEach(b=>b.outerHTML=muteButton());}},
   onOffer:(context,option)=>{clearCameraHighlight();if(['categories','formats','seasons'].includes(context.kind)){const attr=context.kind==='categories'?'category':context.kind==='formats'?'format':'season';app.querySelectorAll('[data-'+attr+']').forEach(b=>{b.classList.toggle('camera-selected',b.dataset[attr]===option.id);if(b.dataset[attr]===option.id&&context.kind==='seasons')b.scrollIntoView({block:'nearest'});});}},

@@ -400,3 +400,14 @@ kbd { font:500 13px Inter,sans-serif; display:inline-grid; place-items:center; m
 .camera-choice-progress[data-quality="complete"] .camera-choice-progress-heading strong{color:var(--accent)}
 @media(max-width:650px){.camera-choice-progress{bottom:max(12px,env(safe-area-inset-bottom));width:calc(100vw - 24px);padding:12px 14px;border-radius:14px}.camera-choice-progress-heading{gap:8px}.camera-choice-progress-track{height:16px}.camera-choice-progress p{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.camera-choice-progress-track>span{transition:none}}
+
+.camera-recording-indicator{padding:9px 10px;border:1px solid #465139;border-radius:8px;color:var(--muted);font-size:12px}
+.camera-panel[data-recording="true"] .camera-recording-indicator{color:var(--text);border-color:#cf6969}
+.camera-panel[data-recording="true"] .camera-recording-indicator:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff6767;margin-right:8px}
+#camera-recording-settings{border-top:1px solid #465139;margin:20px 0;padding-top:6px}
+#camera-recording-settings label{display:block;margin:10px 0}
+#camera-recording-settings input[type="password"]{display:block;width:100%;box-sizing:border-box;font:inherit;background:var(--bg);color:var(--text);border:1px solid #465139;border-radius:8px;padding:10px;margin-top:8px}
+#camera-recording-settings button{margin:4px 8px 4px 0}
+
+.camera-recording-upload-status{position:fixed;top:118px;right:24px;z-index:90;max-width:min(360px,calc(100vw - 48px));padding:14px 16px;border:1px solid #536044;border-radius:12px;background:#171e15f5;box-shadow:0 10px 32px #0008;color:var(--text);font-size:14px;line-height:1.45}
+.camera-recording-upload-status[hidden]{display:none}
