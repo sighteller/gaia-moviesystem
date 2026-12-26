@@ -1,4 +1,4 @@
-import {createCameraRecordings} from './camera-recording.js?v=recordings1';
+import {createCameraRecordings} from './camera-recording.js?v=recordings2';
 import {initLinkProblems,reportLinkButton} from './link-problems.js?v=backspace1';
 import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=backspace1';
 import {createSelectionAudio} from './selection-audio.js?v=selectionaudio1';

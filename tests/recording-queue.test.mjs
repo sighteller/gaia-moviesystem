@@ -14,3 +14,7 @@ test('a failed upload keeps the video and schedules a retry',async()=>{
 test('a clip arriving during an upload is retried rather than left behind',async()=>{
  const f=fixture();let release,uploads=0;try{const client=createCameraRecordings({deviceId:()=>'',store:f.store,schedule:f.schedule,cancel:f.cancel,fetchFn:async()=>{uploads++;if(uploads===1)await new Promise(r=>release=r);return new Response(JSON.stringify({stored:true}));}});await client.ready;await settle();assert.equal(uploads,1);const next={...f.first,id:crypto.randomUUID(),part:2};f.clips.set(next.id,next);await client.retry();release();await settle();assert.equal(f.clips.size,1);const retry=f.timers.find(t=>t.delay===1000);assert.ok(retry);retry.fn();await settle();assert.equal(uploads,2);assert.equal(f.clips.size,0);}finally{f.restore();}
 });
+
+test('a recording older than ten days is uploaded rather than discarded',async()=>{
+ const f=fixture();let uploaded=0;f.first.sessionStartedAt=Date.now()-90*86400000;f.first.startedAt=f.first.sessionStartedAt;f.first.endedAt=f.first.startedAt+10000;try{const client=createCameraRecordings({deviceId:()=>'',store:f.store,schedule:f.schedule,cancel:f.cancel,fetchFn:async()=>{uploaded++;return new Response(JSON.stringify({stored:true}));}});await client.ready;await settle();assert.equal(uploaded,1);assert.equal(f.clips.size,0);}finally{f.restore();}
+});

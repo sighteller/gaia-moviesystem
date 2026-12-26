@@ -1,16 +1,15 @@
 export const MAX_RECORDING_BYTES=8*1024*1024;
 const MAX_BODY_BYTES=MAX_RECORDING_BYTES+300000;
-const DAY=86400000,RETENTION_DAYS=10;
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
 class InputError extends Error{constructor(message,status=400){super(message);this.status=status;}}
 export function sanitizeRecordingMetadata(m,now=Date.now()){
  if(!m||m.version!==1||!uuid(m.clipId)||!uuid(m.sessionId)||!Number.isInteger(m.part)||m.part<1||m.part>10000||!['video/webm','video/mp4'].includes(m.mime))throw new InputError('Registrazione non valida.');
  for(const field of ['sessionStartedAt','startedAt','endedAt'])if(!Number.isSafeInteger(m[field]))throw new InputError('Orario della registrazione non valido.');
- if(m.sessionStartedAt>now+60000||m.sessionStartedAt<=now-RETENTION_DAYS*DAY||m.startedAt<m.sessionStartedAt||m.endedAt<m.startedAt||m.endedAt>now+60000||m.endedAt-m.startedAt>30*60000)throw new InputError('Registrazione scaduta o orario non valido.');
+ if(m.sessionStartedAt>now+60000||m.startedAt<m.sessionStartedAt||m.endedAt<m.startedAt||m.endedAt>now+60000||m.endedAt-m.startedAt>30*60000)throw new InputError('Orario della registrazione non valido.');
  if(!Array.isArray(m.events)||m.events.length>1000)throw new InputError('Cronologia della registrazione non valida.');
  const allowed=new Set(['start','stop','signal','question','question-stop','offer','decision','pause','context']);
  const events=m.events.map(e=>{if(!e||!allowed.has(e.type)||!Number.isFinite(e.at)||e.at<0||e.at>m.endedAt-m.sessionStartedAt+60000)throw new InputError('Evento della registrazione non valido.');const clean={at:Math.round(e.at),type:e.type};for(const k of ['text','option','optionId','kind','phase','state'])if(typeof e[k]==='string')clean[k]=e[k].slice(0,k==='text'?500:300);for(const k of ['yesMs','noMs'])if(Number.isFinite(e[k]))clean[k]=Math.max(0,Math.round(e[k]));return clean;});
- return {version:1,clipId:m.clipId,sessionId:m.sessionId,part:m.part,sessionStartedAt:m.sessionStartedAt,startedAt:m.startedAt,endedAt:m.endedAt,deviceId:uuid(m.deviceId)?m.deviceId:null,model:String(m.model||'').slice(0,200),mime:m.mime,events,incomplete:m.incomplete===true,stopReason:String(m.stopReason||'segment').slice(0,100),expiresAt:m.sessionStartedAt+RETENTION_DAYS*DAY};
+ return {version:1,clipId:m.clipId,sessionId:m.sessionId,part:m.part,sessionStartedAt:m.sessionStartedAt,startedAt:m.startedAt,endedAt:m.endedAt,deviceId:uuid(m.deviceId)?m.deviceId:null,model:String(m.model||'').slice(0,200),mime:m.mime,events,incomplete:m.incomplete===true,stopReason:String(m.stopReason||'segment').slice(0,100)};
 }
 function same(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;}
 async function boundedBody(req,limit){const reader=req.body?.getReader();if(!reader)return new Uint8Array();const chunks=[];let total=0;try{for(;;){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>limit){await reader.cancel();throw new InputError('Blocco video troppo grande.',413);}chunks.push(value);}}finally{reader.releaseLock();}const result=new Uint8Array(total);let at=0;for(const c of chunks){result.set(c,at);at+=c.length;}return result;}
@@ -43,8 +42,8 @@ export function createRecordingHandler({env,fetchFn=fetch,cryptoImpl=crypto,now=
    const type=req.headers.get('content-type')||'';
    if(type.startsWith('application/json')){
     const bytes=await boundedBody(req,2048);const body=JSON.parse(new TextDecoder().decode(bytes));if(body.action!=='status')throw new InputError('Azione non valida.');
-    const state=await bridge('status');if(state.ready!==true||state.retentionDays!==RETENTION_DAYS)throw new InputError('Completa autorizzazione Drive e cancellazione automatica nello script Google.',503);
-    return response({ready:true,retentionDays:RETENTION_DAYS});
+    const state=await bridge('status');if(state.ready!==true||state.deletionPolicy!=='manual')throw new InputError('Completa autorizzazione Drive e conservazione manuale nello script Google.',503);
+    return response({ready:true,deletionPolicy:'manual'});
    }
    if(!type.startsWith('multipart/form-data;'))throw new InputError('Formato del caricamento non valido.');
    const bytes=await boundedBody(req,MAX_BODY_BYTES);const form=await new Response(bytes,{headers:{'Content-Type':type}}).formData();const raw=form.get('metadata'),file=form.get('file');
