@@ -116,8 +116,8 @@ function recordingDigest_(textOrBytes){return Utilities.computeDigest(Utilities.
 function recordingReviewApi_(root,action,m){
  if(action==='sessions'){
   var cursor=m&&m.cursor;if(cursor!==undefined&&(typeof cursor!=='string'||cursor.length>3000))recordingReviewError_('invalid_reference');
-  var folders=cursor?DriveApp.continueFolderIterator(cursor):root.getFolders(),rows=[],scanned=0;
-  while(folders.hasNext()&&rows.length<20&&scanned++<100){var f=folders.next(),mark=readRecordingMarker_(f);if(!mark||mark.source!=='gaia-camera-session-v1')continue;var parents=f.getParents(),inside=false;while(parents.hasNext())if(parents.next().getId()===root.getId())inside=true;if(inside)rows.push({folderId:f.getId(),sessionId:mark.sessionId,startedAt:mark.startedAt});}
+  var originals=recordingOriginalSessions_(),folders=cursor?DriveApp.continueFolderIterator(cursor):root.getFolders(),rows=[],scanned=0;
+  while(folders.hasNext()&&rows.length<20&&scanned++<100){var f=folders.next(),mark=readRecordingMarker_(f);if(!mark||mark.source!=='gaia-camera-session-v1')continue;var parents=f.getParents(),inside=false;while(parents.hasNext())if(parents.next().getId()===root.getId())inside=true;if(inside)rows.push({folderId:f.getId(),sessionId:mark.sessionId,startedAt:mark.startedAt,originalReview:originals===null||originals.indexOf(f.getId())>=0});}
   return {ok:true,sessions:rows,cursor:folders.hasNext()?folders.getContinuationToken():null};
  }
  var folder=recordingReviewFolder_(root,m.folderId);
@@ -166,3 +166,8 @@ function recordingConfirmedSamples_(features,annotations,metadata){
   if(['yes','no','rest'].includes(last.state))rows.push([frame[0],last.state,'confirmed']);return rows;
  },[]);
 }
+
+function recordingOriginalSessions_(){
+ try{var data=JSON.parse(PropertiesService.getScriptProperties().getProperty('GAIA_REVIEW_ORIGINAL_SESSIONS')||'null');return data&&data.version===1&&Array.isArray(data.folderIds)&&data.folderIds.every(function(id){return typeof id==='string'&&/^[A-Za-z0-9_-]{10,100}$/.test(id);})?data.folderIds:null;}catch(e){return null;}
+}
+

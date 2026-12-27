@@ -56,3 +56,15 @@ test('Drive rejects unchecked reviews and stores implicit confirmed labels witho
  assert.equal(list.clips[0].reviewed,true);
  assert.equal(list.clips[0].revision,1);
 });
+
+test('protected session configuration is fail-closed and listing never changes reviewed files',()=>{
+ const f=gas(),before=JSON.stringify(f.folder.files);
+ assert.equal(f.context.recordingOriginalSessions_(),null);
+ assert.equal(f.context.recordingReviewApi_(f.root,'sessions',{}).sessions[0].originalReview,true);
+ f.context.PropertiesService={getScriptProperties:()=>({getProperty:()=>JSON.stringify({version:1,folderIds:[folderId]})})};
+ assert.equal(f.context.recordingReviewApi_(f.root,'sessions',{}).sessions[0].originalReview,true);
+ f.context.PropertiesService={getScriptProperties:()=>({getProperty:()=>JSON.stringify({version:1,folderIds:['another-protected-folder']})})};
+ assert.equal(f.context.recordingReviewApi_(f.root,'sessions',{}).sessions[0].originalReview,false);
+ assert.equal(JSON.stringify(f.folder.files),before);
+});
+
