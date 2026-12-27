@@ -1,7 +1,9 @@
+import {clipReference,validateFeatures,normalizeAnnotations} from './session-review-core.js';
 export const MAX_RECORDING_BYTES=8*1024*1024;
 const MAX_BODY_BYTES=MAX_RECORDING_BYTES+300000;
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
 class InputError extends Error{constructor(message,status=400){super(message);this.status=status;}}
+function validReview(fn){try{return fn();}catch(e){throw new InputError(e.message);}}
 export function sanitizeRecordingMetadata(m,now=Date.now()){
  if(!m||m.version!==1||!uuid(m.clipId)||!uuid(m.sessionId)||!Number.isInteger(m.part)||m.part<1||m.part>10000||!['video/webm','video/mp4'].includes(m.mime))throw new InputError('Registrazione non valida.');
  for(const field of ['sessionStartedAt','startedAt','endedAt'])if(!Number.isSafeInteger(m[field]))throw new InputError('Orario della registrazione non valido.');
@@ -27,7 +29,7 @@ export function createRecordingHandler({env,fetchFn=fetch,cryptoImpl=crypto,now=
   const signature=Array.from(new Uint8Array(sig),n=>n.toString(16).padStart(2,'0')).join('');
   const r=await fetchFn(endpoint.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,signature}),signal:AbortSignal.timeout(80000)});
   const result=r.ok?await r.json().catch(()=>null):null;
-  if(result?.ok!==true)throw new InputError('Autorizzazione Drive o script Google da completare. Il video resta in attesa.',503);
+  if(result?.ok!==true){const messages={conflict:'La revisione è stata aggiornata da un altro dispositivo. La tua bozza è conservata: riapri la scheda per confrontarla.',features_conflict:'Esiste già un’estrazione diversa: riapri il video senza sostituire i dati.',video_changed:'Il video è cambiato: conserva l’originale e riapri la scheda.',missing_video:'Video non trovato. Le correzioni già salvate restano disponibili.',invalid_reference:'La sessione non appartiene alla cartella autorizzata.',invalid_review:'Controlla gli intervalli della revisione.',busy:'Un salvataggio è in corso. Riprova tra poco.'};throw new InputError(messages[result?.code]||'Autorizzazione Drive o script Google da completare. Il video resta in attesa.',result?.code==='conflict'||result?.code==='features_conflict'?409:503);}
   return result;
  }
  return async req=>{
@@ -41,7 +43,20 @@ export function createRecordingHandler({env,fetchFn=fetch,cryptoImpl=crypto,now=
   try{
    const type=req.headers.get('content-type')||'';
    if(type.startsWith('application/json')){
-    const bytes=await boundedBody(req,2048);const body=JSON.parse(new TextDecoder().decode(bytes));if(body.action!=='status')throw new InputError('Azione non valida.');
+    const bytes=await boundedBody(req,2500000);const body=JSON.parse(new TextDecoder().decode(bytes));
+    if(['sessions','clips','open','review-save'].includes(body.action)){
+     let payload={};
+     if(body.action==='sessions'){if(body.cursor!==undefined&&(typeof body.cursor!=='string'||body.cursor.length>3000))throw new InputError('Cursore non valido.');payload=body.cursor?{cursor:body.cursor}:{};}
+     else if(body.action==='clips'){if(typeof body.folderId!=='string'||!/^[A-Za-z0-9_-]{10,100}$/.test(body.folderId))throw new InputError('Sessione non valida.');payload={folderId:body.folderId};}
+     else{payload=validReview(()=>clipReference(body));if(body.action==='review-save'){
+      if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0||typeof body.reviewed!=='boolean'||!Number.isFinite(body.duration)||body.duration<=0||body.duration>1800)throw new InputError('Revisione non valida.');
+      const features=body.features?validReview(()=>validateFeatures(body.features)):null,duration=features?.duration||body.duration;
+      if(features&&Math.abs(duration-body.duration)>.01)throw new InputError('Durata non coerente.');
+      payload={...payload,expectedRevision:body.expectedRevision,duration,annotations:validReview(()=>normalizeAnnotations(body.annotations,duration)),reviewed:body.reviewed,features};
+     }}
+     const result=await bridge(body.action,payload);delete result.ok;return response(result);
+    }
+    if(body.action!=='status')throw new InputError('Azione non valida.');
     const state=await bridge('status');if(state.ready!==true||state.deletionPolicy!=='manual')throw new InputError('Completa autorizzazione Drive e conservazione manuale nello script Google.',503);
     return response({ready:true,deletionPolicy:'manual'});
    }
@@ -58,3 +73,4 @@ export function createRecordingHandler({env,fetchFn=fetch,cryptoImpl=crypto,now=
   }catch(e){return response({error:e instanceof InputError?e.message:'Caricamento non riuscito. Il video resta in attesa.'},e instanceof InputError?e.status:500);}
  };
 }
+

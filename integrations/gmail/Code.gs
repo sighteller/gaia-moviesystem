@@ -74,10 +74,11 @@ function handleGaiaRecording_(request){
  var lock=null;
  try{
   var p=request.payload,secret=PropertiesService.getScriptProperties().getProperty('GAIA_MAIL_SECRET');
-  if(!Array.isArray(p)||p.length!==5||p[0]!==3||!['status','upload'].includes(p[1])||!Number.isSafeInteger(p[4])||typeof secret!=='string'||!/^[a-f0-9]{64}$/i.test(secret))throw Error('Richiesta non valida.');
+  if(!Array.isArray(p)||p.length!==5||p[0]!==3||!['status','upload','sessions','clips','open','review-save'].includes(p[1])||!Number.isSafeInteger(p[4])||typeof secret!=='string'||!/^[a-f0-9]{64}$/i.test(secret))throw Error('Richiesta non valida.');
   var age=Math.floor(Date.now()/1000)-p[4];if(age>300||age< -60||!same_(signature_(p,secret),request.signature))throw Error('Richiesta non autorizzata.');
   var c=recordingConfig_();
-  if(p[1]==='status')return json_({ok:true,ready:true,deletionPolicy:'manual'});
+  if(p[1]==='status')return json_({ok:true,ready:true,deletionPolicy:'manual',reviewVersion:1});
+  if(['sessions','clips','open','review-save'].includes(p[1]))return json_(recordingReviewApi_(c.folder,p[1],p[2]));
   var m=p[2],data=p[3],validId=function(x){return typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);};
   if(!m||m.version!==1||!validId(m.clipId)||!validId(m.sessionId)||!Number.isInteger(m.part)||m.part<1||m.part>10000||!['video/webm','video/mp4'].includes(m.mime)||!Number.isSafeInteger(m.sessionStartedAt)||m.sessionStartedAt>Date.now()+60000||typeof data!=='string'||data.length>11200000||!Array.isArray(m.events)||m.events.length>1000)throw Error('Registrazione non valida.');
   var bytes=Utilities.base64Decode(data);if(bytes.length<32||bytes.length>8*1024*1024)throw Error('Video troppo grande.');
@@ -88,6 +89,67 @@ function handleGaiaRecording_(request){
   else folder.createFile(Utilities.newBlob(bytes,m.mime,videoName)).setDescription(recordingMarker_(marker));
   if(!folder.getFilesByName(jsonName).hasNext())folder.createFile(jsonName,JSON.stringify(m,null,2),'application/json').setDescription(recordingMarker_(marker));
   return json_({ok:true,stored:true,duplicate:duplicate,clipId:m.clipId});
- }catch(error){return json_({ok:false,error:'Registrazione non salvata. Verificare autorizzazione Drive, cartella e inizializzazione.'});}
+ }catch(error){return json_({ok:false,code:error.reviewCode||'recording_error',error:'Registrazione non salvata. Verificare autorizzazione Drive, cartella e inizializzazione.'});}
  finally{if(lock&&lock.hasLock())lock.releaseLock();}
 }
+
+/** Review data stays inside the configured private recordings folder. No delete operation. */
+function recordingReviewError_(code){var e=Error(code);e.reviewCode=code;throw e;}
+function recordingReviewFolder_(root,id){
+ if(typeof id!=='string'||!/^[A-Za-z0-9_-]{10,100}$/.test(id))recordingReviewError_('invalid_reference');
+ var folder=DriveApp.getFolderById(id),parents=folder.getParents(),inside=false;while(parents.hasNext())if(parents.next().getId()===root.getId())inside=true;
+ var marker=readRecordingMarker_(folder);if(!inside||!marker||marker.source!=='gaia-camera-session-v1'||folder.getSharingAccess()!==DriveApp.Access.PRIVATE)recordingReviewError_('invalid_reference');return folder;
+}
+function recordingReviewClip_(folder,id){
+ if(typeof id!=='string'||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))recordingReviewError_('invalid_reference');
+ var files=folder.getFiles(),video=null,metadata=null;
+ while(files.hasNext()){var f=files.next(),marker=readRecordingMarker_(f);if(marker&&marker.source==='gaia-camera-clip-v1'&&marker.clipId===id){if(/\.json$/.test(f.getName()))metadata=JSON.parse(f.getBlob().getDataAsString());else if(/\.(webm|mp4)$/.test(f.getName()))video=f;}}
+ if(!metadata||metadata.clipId!==id||metadata.sessionId!==readRecordingMarker_(folder).sessionId)recordingReviewError_('missing_clip');return {video:video,metadata:metadata};
+}
+function recordingReviewLatest_(folder,id){
+ var files=folder.getFiles(),latest=null;
+ while(files.hasNext()){var f=files.next(),m=readRecordingMarker_(f);if(m&&m.source==='gaia-review-v1'&&m.clipId===id&&(!latest||m.revision>latest.revision))latest={file:f,revision:m.revision};}
+ return latest?JSON.parse(latest.file.getBlob().getDataAsString()):null;
+}
+function recordingFeatureFile_(folder,id){var files=folder.getFilesByName('Movimento-'+id+'.json');if(!files.hasNext())return null;var f=files.next(),marker=readRecordingMarker_(f);if(!marker||marker.source!=='gaia-pose-samples-v1'||marker.clipId!==id||marker.sha256!==recordingDigest_(f.getBlob().getDataAsString()))recordingReviewError_('invalid_features');return f;}
+function recordingDigest_(textOrBytes){return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,textOrBytes).map(function(b){return ((b+256)%256).toString(16).padStart(2,'0');}).join('');}
+function recordingReviewApi_(root,action,m){
+ if(action==='sessions'){
+  var cursor=m&&m.cursor;if(cursor!==undefined&&(typeof cursor!=='string'||cursor.length>3000))recordingReviewError_('invalid_reference');
+  var folders=cursor?DriveApp.continueFolderIterator(cursor):root.getFolders(),rows=[],scanned=0;
+  while(folders.hasNext()&&rows.length<20&&scanned++<100){var f=folders.next(),mark=readRecordingMarker_(f);if(!mark||mark.source!=='gaia-camera-session-v1')continue;var parents=f.getParents(),inside=false;while(parents.hasNext())if(parents.next().getId()===root.getId())inside=true;if(inside)rows.push({folderId:f.getId(),sessionId:mark.sessionId,startedAt:mark.startedAt});}
+  return {ok:true,sessions:rows,cursor:folders.hasNext()?folders.getContinuationToken():null};
+ }
+ var folder=recordingReviewFolder_(root,m.folderId);
+ if(action==='clips'){
+  var files=folder.getFiles(),rows=[];while(files.hasNext()){var f=files.next(),mark=readRecordingMarker_(f);if(mark&&mark.source==='gaia-camera-clip-v1'&&/\.json$/.test(f.getName())){var data=JSON.parse(f.getBlob().getDataAsString());rows.push({clipId:data.clipId,part:data.part,startedAt:data.startedAt,endedAt:data.endedAt});if(rows.length>1000)recordingReviewError_('too_many_clips');}}
+  return {ok:true,clips:rows.sort(function(a,b){return a.part-b.part;})};
+ }
+ var clip=recordingReviewClip_(folder,m.clipId),featureFile=recordingFeatureFile_(folder,m.clipId),features=featureFile?JSON.parse(featureFile.getBlob().getDataAsString()):null,latest=recordingReviewLatest_(folder,m.clipId);
+ if(action==='open'){
+  var video=null;if(clip.video){if(clip.video.getSize()>8*1024*1024)recordingReviewError_('too_large');var bytes=clip.video.getBlob().getBytes();video={base64:Utilities.base64Encode(bytes),mime:clip.metadata.mime,sha256:recordingDigest_(bytes)};}
+  return {ok:true,metadata:clip.metadata,video:video,features:features,review:latest};
+ }
+ if(action!=='review-save')recordingReviewError_('invalid_action');
+ var lock=LockService.getScriptLock();if(!lock.tryLock(20000))recordingReviewError_('busy');
+ try{
+  latest=recordingReviewLatest_(folder,m.clipId);if((latest?latest.revision:0)!==m.expectedRevision)recordingReviewError_('conflict');
+  featureFile=recordingFeatureFile_(folder,m.clipId);features=featureFile?JSON.parse(featureFile.getBlob().getDataAsString()):null;
+  if(m.features){
+   if(features&&JSON.stringify(features)!==JSON.stringify(m.features))recordingReviewError_('features_conflict');
+   if(!features){if(!clip.video)recordingReviewError_('missing_video');if(recordingDigest_(clip.video.getBlob().getBytes())!==m.features.videoSha256)recordingReviewError_('video_changed');
+    var featureText=JSON.stringify(m.features);featureFile=folder.createFile('Movimento-'+m.clipId+'.json',featureText,'application/json');featureFile.setDescription(recordingMarker_({source:'gaia-pose-samples-v1',clipId:m.clipId,sha256:recordingDigest_(featureText)}));features=m.features;
+   }
+  }
+  var duration=features?features.duration:m.duration;if(!Number.isFinite(duration)||duration<=0||duration>1800)recordingReviewError_('invalid_review');
+  var annotations=m.annotations,ids={},end=0,covered=true;if(!Array.isArray(annotations)||annotations.length>2000)recordingReviewError_('invalid_review');
+  annotations.forEach(function(a){if(!a||typeof a.id!=='string'||ids[a.id]||!['yes','no','rest','unavailable'].includes(a.label)||!Number.isFinite(a.start)||!Number.isFinite(a.end)||a.start<0||a.end<=a.start||a.end>duration+.001||a.start<end-.001||typeof a.note!=='string'||a.note.length>500)recordingReviewError_('invalid_review');ids[a.id]=true;if(a.start>end+.001)covered=false;end=a.end;});if(end<duration-.001)covered=false;
+  var usable=features?features.frames.filter(function(r){return r[1]!==null&&annotations.some(function(a){return a.label!=='unavailable'&&r[0]>=a.start&&r[0]<a.end;});}).length:0;
+  var reviewed=m.reviewed===true,ready=!!features&&covered&&reviewed&&usable>=5;
+  var review={version:1,kind:'gaia-session-review',clipId:m.clipId,sessionId:clip.metadata.sessionId,revision:(latest?latest.revision:0)+1,duration:duration,annotations:annotations,reviewed:reviewed,videoEliminabile:ready,featuresSha256:features?recordingDigest_(JSON.stringify(features)):null,videoSha256:features?features.videoSha256:null,updatedAt:Date.now(),sessionOffset:(clip.metadata.startedAt-clip.metadata.sessionStartedAt)/1000};
+  var file=folder.createFile('Revisione-'+m.clipId+'-v'+String(review.revision).padStart(8,'0')+'.json',JSON.stringify(review),'application/json');file.setDescription(recordingMarker_({source:'gaia-review-v1',clipId:m.clipId,revision:review.revision}));
+  var verified=JSON.parse(file.getBlob().getDataAsString());if(verified.revision!==review.revision)recordingReviewError_('save_unconfirmed');
+  return {ok:true,stored:true,review:verified};
+ }finally{if(lock.hasLock())lock.releaseLock();}
+}
+
