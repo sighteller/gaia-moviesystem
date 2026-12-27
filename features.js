@@ -1,5 +1,5 @@
 import { curator,esc,safeImage } from './curator-client.js?v=20261001i';
-import {RESULTS_PER_PAGE,monthKey,allTimePosterIds,pageTokens,carouselAngle,validateTitleSelection} from './add-title-core.js?v=1';
+import {RESULTS_PER_PAGE,monthKey,allTimePosterIds,pageTokens,carouselPhase,carouselAngle,validateTitleSelection} from './add-title-core.js?v=2';
 let config={},covers=[],selectedCover=null,searchPage=1,lastQuery='',renderVersion=0,selectedIdentity=null;
 let searchRows=[],providerPage=0,providerPages=1,queryCache='',searchPending=false;
 const searchForm=(id,value='',compact=false)=>`<form id="${id}" class="gaia-search-field${compact?' compact':''}"><button type="submit" aria-label="Cerca" ${config.tmdb?'':'disabled'}><img src="assets/add-title/${compact?'search-small':'search'}.svg" alt=""></button><input type="search" name="query" aria-label="Nome del Film o della Serie" placeholder="Nome del Film o della Serie" minlength="2" maxlength="120" autocomplete="off" value="${esc(value)}" required></form>`;
@@ -37,8 +37,7 @@ export function initFeatures({app,state,loadData,startSession,call,deviceId,topb
     function frame(now){
       if(!host.isConnected)return;
       if(start===null)start=now;
-      const elapsed=(now-start)/2700,step=Math.floor(elapsed),portion=Math.max(0,Math.min(1,(elapsed%1-.55)/.45));
-      const phase=reduced.matches?0:step+portion*portion*(3-2*portion);
+      const phase=reduced.matches?0:carouselPhase(now-start);
       cards.forEach((card,i)=>{const angle=carouselAngle(i,phase,count);card.style.transform=`translateX(-50%) rotate(${angle}deg)`;card.style.visibility=Math.abs(angle)>55?'hidden':'visible';});
       requestAnimationFrame(frame);
     }

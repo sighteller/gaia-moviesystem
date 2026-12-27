@@ -10,6 +10,25 @@ export function pageTokens(page, knownPages, hasMore) {
   const tokens=[];for(const p of indexes){if(tokens.length&&p-tokens.at(-1)>1)tokens.push('…');tokens.push(p);}
   if(hasMore)tokens.push('…');return tokens;
 }
+// Match the recorded carousel: a still beat, then a strongly eased one-card advance.
+export const CAROUSEL_HOLD_MS = 1075;
+export const CAROUSEL_MOVE_MS = 1700;
+export const CAROUSEL_CYCLE_MS = CAROUSEL_HOLD_MS + CAROUSEL_MOVE_MS;
+export function carouselPhase(elapsedMs) {
+  const elapsed=Math.max(0,elapsedMs),step=Math.floor(elapsed/CAROUSEL_CYCLE_MS);
+  const x=(elapsed%CAROUSEL_CYCLE_MS-CAROUSEL_HOLD_MS)/CAROUSEL_MOVE_MS;
+  if(x<=0)return step;
+  // Invert the horizontal coordinate of cubic-bezier(.83, 0, .24, 1).
+  // This concentrates speed around the midpoint rather than moving uniformly.
+  let lo=0,hi=1;
+  for(let i=0;i<20;i++){
+    const u=(lo+hi)/2,v=1-u;
+    const bezierX=3*v*v*u*.83+3*v*u*u*.24+u*u*u;
+    if(bezierX<x)lo=u;else hi=u;
+  }
+  const u=(lo+hi)/2;
+  return step+u*u*(3-2*u);
+}
 export function carouselAngle(index, phase, count) {
   const offset=((index-phase+count/2)%count+count)%count-count/2;
   return offset*10;
