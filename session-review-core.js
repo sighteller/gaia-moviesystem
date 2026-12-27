@@ -11,14 +11,33 @@ export function validateFeatures(v){
 export function normalizeAnnotations(rows,duration){
  if(!Array.isArray(rows)||rows.length>2000)throw Error('Troppe correzioni.');const ids=new Set();return rows.map(a=>{if(!a||!uuid(a.id)||ids.has(a.id)||!Object.hasOwn(LABELS,a.label)||!Number.isFinite(a.start)||!Number.isFinite(a.end)||a.start<0||a.end<=a.start||a.end>duration+.001||typeof a.note!=='string'||a.note.length>500)throw Error('Controlla tempi e risposta degli intervalli.');ids.add(a.id);return {id:a.id,start:a.start,end:Math.min(duration,a.end),label:a.label,note:a.note};}).sort((a,b)=>a.start-b.start||a.end-b.end).map((a,i,all)=>{if(i&&a.start<all[i-1].end-.001)throw Error('Gli intervalli si sovrappongono: correggili prima di salvare.');return a;});
 }
-export function reviewReadiness(features,annotations,reviewed){
- if(!features)return {ready:false,reason:'Estrai e salva i dati del movimento prima di eliminare il video.'};
- const rows=normalizeAnnotations(annotations,features.duration);let end=0;for(const a of rows){if(a.start>end+.001)return {ready:false,reason:'Ci sono parti del video ancora da etichettare.'};end=a.end;}
- if(end<features.duration-.001)return {ready:false,reason:'Completa le etichette fino alla fine del video.'};
- if(!reviewed)return {ready:false,reason:'Conferma di aver terminato la revisione.'};
- const usable=features.frames.filter(r=>r[1]!==null&&rows.some(a=>a.label!=='unavailable'&&r[0]>=a.start&&r[0]<a.end)).length;
- if(usable<5)return {ready:false,reason:'Troppi pochi dati del viso utilizzabili: conserva il video.'};
- return {ready:true,reason:'Dati e correzioni completi. Il video può essere eliminato manualmente da Drive; conserva i file JSON.'};
+export function trainingSamples(features,annotations,metadata={},reviewed=false){
+ if(!features||!reviewed)return [];
+ const rows=normalizeAnnotations(annotations,features.duration),events=metadata.events||[];
+ return features.frames.flatMap(frame=>{
+  if(frame[1]===null)return [];
+  const correction=rows.find(a=>frame[0]>=a.start&&frame[0]<a.end);
+  if(correction)return correction.label==='unavailable'?[]:[[frame[0],correction.label,'correction']];
+  const event=recordedState(events,metadata,frame[0]);
+  return event&&['yes','no','rest'].includes(event.state)?[[frame[0],event.state,'confirmed']]:[];
+ });
+}
+export function reviewReadiness(features,annotations,reviewed,metadata={}){
+ if(!reviewed)return {ready:false,reason:'Spunta la conferma dopo aver rivisto tutto il blocco: le risposte registrate senza correzioni saranno confermate.'};
+ if(!features)return {ready:false,reason:'Revisione completata. Estrai e salva i dati del movimento prima di eliminare il video.'};
+ if(trainingSamples(features,annotations,metadata,true).length<5)return {ready:false,reason:'Troppi pochi dati confermati e leggibili: conserva il video.'};
+ return {ready:true,reason:'Revisione completa e dati utilizzabili. Dopo il salvataggio, il video può essere eliminato manualmente da Drive; conserva tutti i file JSON.'};
 }
 export function recordedAt(metadata,seconds){return (metadata.startedAt-metadata.sessionStartedAt)/1000+seconds;}
-export function recordedState(events,metadata,seconds){const at=recordedAt(metadata,seconds)*1000;return events.filter(e=>e.type==='signal'&&e.at<=at).at(-1)||null;}
+export function recordedState(events,metadata,seconds){
+ const at=recordedAt(metadata,seconds)*1000;
+ let last=null;for(const e of events)if(e.type==='signal'&&Number.isFinite(e.at)&&e.at<=at&&(!last||e.at>=last.at))last=e;
+ if(!last||at-last.at>1000)return null;
+ if(events.some(e=>e.type==='pause'&&e.at>last.at&&e.at<=at))return null;
+ return last;
+}
+export function signalPresentation(event){
+ const state=event?.state;
+ const labels={yes:'Sì',no:'No',rest:'No / Riposo',uncertain:'Incerto',unavailable:'Non valutabile'};
+ return Object.hasOwn(labels,state)?{state,label:labels[state]}:{state:'unavailable',label:'Nessuna lettura'};
+}
