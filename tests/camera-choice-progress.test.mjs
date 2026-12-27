@@ -49,3 +49,9 @@ test('DOM feedback flashes acquisition once, then pauses and clears on close',()
   ui.hide();assert.equal(element.hidden,true);assert.equal(track.attributes['aria-valuenow'],'0');
  }finally{globalThis.document=previous;}
 });
+
+test('No feedback retains its cumulative value while the signal is uncertain',()=>{
+ const flow=new CameraChoiceFlow();feed(flow,'rest',0,1200);feed(flow,'uncertain',1300,1800);
+ const value=choiceProgress(flow,context,{label:'uncertain'});assert.equal(value.kind,'no');assert.equal(value.elapsed,1200);assert.equal(value.quality,'uncertain');assert.equal(value.percent,40);
+ feed(flow,'rest',1900,2300);assert.equal(choiceProgress(flow,context,{label:'rest'}).elapsed,1700);
+});

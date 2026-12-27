@@ -46,9 +46,9 @@ test('No/Riposo resets selection and cancels confirmation',()=>{
 test('No/Riposo advances at all six requested intervals',()=>{
  assert.deepEqual(CHOICE_DURATIONS,[2,3,4,5,7,10]);for(const seconds of CHOICE_DURATIONS){const f=new CameraChoiceFlow();assert.ok(!feed(f,'rest',0,seconds*1000-100,context,{duration:seconds*1000}).some(e=>e.type==='advance'));assert.equal(f.update(seconds*1000,'rest',context,{duration:seconds*1000}).type,'advance');}
 });
-test('Si pauses and resets the No timer',()=>{
+test('brief Si and uncertainty preserve accumulated No until a confirmed Si',()=>{
  const f=new CameraChoiceFlow();feed(f,'rest',0,1900,context,{duration:2000});feed(f,'yes',2000,2700);feed(f,'uncertain',2800,3300);
- assert.equal(f.elapsed,0);assert.equal(feed(f,'yes',3400,4000).at(-1).type,'ask');
+ assert.equal(f.elapsed,1900);assert.equal(feed(f,'yes',3400,4000).at(-1).type,'ask');assert.equal(f.elapsed,0);
 });
 test('spoken question and pauses discard prior evidence',()=>{
  const f=new CameraChoiceFlow();feed(f,'yes',0,1500);feed(f,'yes',1600,4000,context,{paused:true});assert.equal(f.yesMs,0);
@@ -69,4 +69,24 @@ test('categories cycle on the selected interval then allow Si',()=>{
  const c={key:'categories',kind:'categories',options:[{id:'a'},{id:'b'}]},f=new CameraChoiceFlow();
  assert.equal(feed(f,'rest',0,2000,c,{duration:2000}).at(-1).index,1);
  assert.equal(feed(f,'yes',2100,3500,c).find(e=>e.type==='ask').index,1);
+});
+
+test('categories and formats advance after three cumulative seconds, not a continuous gesture',()=>{
+ for(const kind of ['categories','formats','seasons','movie']){
+  const ctx={key:kind,kind,options:[{id:'one'},{id:'two'}]},f=new CameraChoiceFlow();
+  feed(f,'rest',0,1200,ctx);assert.equal(f.elapsed,1200);
+  feed(f,'yes',1300,1600,ctx);assert.equal(f.elapsed,1200);
+  feed(f,'uncertain',1700,2200,ctx);assert.equal(f.elapsed,1200);
+  feed(f,'rest',2300,3900,ctx);assert.equal(f.elapsed,2900);
+  const event=f.update(4000,'rest',ctx);assert.equal(event.type,kind==='movie'?'advance':'offer');assert.equal(f.elapsed,0);
+  if(kind!=='movie'){assert.equal(event.index,1);feed(f,'rest',4100,5000,ctx);assert.equal(f.elapsed,1000);}
+ }
+});
+test('new questions and spoken prompts discard accumulated No; missing frames add no time',()=>{
+ const ctx={key:'categories',kind:'categories',options:[{id:'one'},{id:'two'}]},f=new CameraChoiceFlow();
+ feed(f,'rest',0,1000,ctx);feed(f,'unavailable',1100,2500,ctx);assert.equal(f.elapsed,1000);
+ feed(f,'uncertain',2600,3000,ctx);assert.equal(f.elapsed,1000);
+ f.update(3100,'rest',{...ctx,key:'formats'});assert.equal(f.elapsed,0);
+ feed(f,'rest',3200,4100,{...ctx,key:'formats'});assert.equal(f.elapsed,1000);
+ f.update(4200,'rest',{...ctx,key:'formats'},{paused:true});assert.equal(f.elapsed,0);
 });

@@ -1,4 +1,4 @@
-import {createCameraRecordings} from './camera-recording.js?v=recordings2';
+import {createCameraRecordings} from './camera-recording.js?v=cumulative-no1';
 import {initLinkProblems,reportLinkButton} from './link-problems.js?v=backspace1';
 import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=backspace1';
 import {createSelectionAudio} from './selection-audio.js?v=selectionaudio1';
@@ -6,7 +6,7 @@ import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
 import {initViewing} from './viewing.js?v=flow1';
 import {initMenuKeyboard} from './menu-keyboard.js?v=backspace1';
-import {initCameraMode} from './camera-mode.js?v=recordings1';
+import {initCameraMode} from './camera-mode.js?v=cumulative-no1';
 import {initStatistics} from './statistics.js?v=20261112rankings';
 import {initCatalogSearch} from './catalog-search.js?v=backspace1';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';

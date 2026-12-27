@@ -1,4 +1,4 @@
-// Accumulate actual Si time in a bounded window; ambiguous frames never count as Si.
+// Si uses a bounded window; No accumulates valid rest time within the same option.
 export const YES_SELECTION_MS=1500;
 export const YES_WINDOW_MS=2500;
 export const MISSING_GRACE_MS=750;
@@ -47,8 +47,9 @@ export class CameraChoiceFlow{
   }
   this.evidence(now,delta,label);
   if(label!=='yes')return null;
-  this.elapsed=0;
+  // A brief Si pauses No without discarding earlier valid rest time.
   if(this.yesMs<YES_SELECTION_MS)return null;
+  this.elapsed=0;
   if(this.phase==='confirm'){this.phase='busy';this.clearEvidence();return {type:'choose',index:this.index};}
   this.phase='confirm';this.clearEvidence();return {type:'ask',index:this.index};
  }

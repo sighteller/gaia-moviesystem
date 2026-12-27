@@ -1,4 +1,4 @@
-import {YES_SELECTION_MS,DEFAULT_CHOICE_SECONDS} from './camera-choice-flow.js?v=20261205camera';
+import {YES_SELECTION_MS,DEFAULT_CHOICE_SECONDS} from './camera-choice-flow.js?v=cumulative-no1';
 
 // Read the decision engine's counters; the feedback never owns a selection timer.
 export function choiceProgress(flow,context,{label='unavailable',paused=false,duration=DEFAULT_CHOICE_SECONDS*1000}={}){
@@ -7,7 +7,7 @@ export function choiceProgress(flow,context,{label='unavailable',paused=false,du
  if(paused||!context?.options?.length||context.key!==flow.key||flow.phase==='busy')return waiting;
  let kind,elapsed,required,quality;
  if(flow.yesMs>0){kind='yes';elapsed=flow.yesMs;required=YES_SELECTION_MS;quality=label==='yes'?'tracking':'uncertain';}
- else if(label==='rest'&&stage==='scan'&&!context.confirming){kind='no';elapsed=flow.elapsed;required=Number.isFinite(duration)&&duration>0?duration:DEFAULT_CHOICE_SECONDS*1000;quality='tracking';}
+ else if((label==='rest'||flow.elapsed>0)&&stage==='scan'&&!context.confirming){kind='no';elapsed=flow.elapsed;required=Number.isFinite(duration)&&duration>0?duration:DEFAULT_CHOICE_SECONDS*1000;quality=label==='rest'?'tracking':'uncertain';}
  else return waiting;
  // Only an actual decision event may show 100% and the acquired message.
  const ratio=Math.max(0,Math.min(.999,elapsed/required));
@@ -25,7 +25,7 @@ export function initCameraChoiceProgress({host=document.body,clock=()=>performan
  const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
  function draw(value,{message='',optionLabel='',complete=false}={}){
   element.dataset.kind=value.kind;element.dataset.quality=complete?'complete':value.quality;
-  const heading=message||(value.kind==='yes'?(value.quality==='uncertain'?'Sì · segnale incerto':value.stage==='confirm'?'Sì · conferma la scelta':'Sì · mantieni la posizione'):value.kind==='no'?'No · prossima opzione':'In attesa di una risposta');
+  const heading=message||(value.kind==='yes'?(value.quality==='uncertain'?'Sì · segnale incerto':value.stage==='confirm'?'Sì · conferma la scelta':'Sì · mantieni la posizione'):value.kind==='no'?(value.quality==='uncertain'?'No · conteggio in pausa':'No · prossima opzione'):'In attesa di una risposta');
   text(label,heading);text(time,value.kind==='waiting'?'':seconds(value.elapsed)+' / '+seconds(value.required)+' s');text(option,optionLabel);
   fill.style.transform='scaleX('+(complete?1:value.ratio)+')';
   track.setAttribute('aria-valuenow',String(complete?100:value.percent));

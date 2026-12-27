@@ -16,13 +16,14 @@ export function createCameraRecordings({deviceId,store=createRecordingStore(),fe
   if(uploading||!key)return;uploading=true;cancel(retryTimer);retryTimer=null;
   try{
    const clips=(await store.clips()).filter(c=>c.status==='ready').sort((a,b)=>a.startedAt-b.startedAt);
+   let uploaded=0;
    for(const c of clips){
     const blob=await store.blob(c);if(!blob.size){await store.dropClip(c.id);continue;}if(blob.size>MAX_CLIP_BYTES)throw Error('Un blocco video supera il limite di caricamento.');
     const session=await store.session(c.sessionId);notify('Caricamento della registrazione su Drive…','uploading');
     const metadata={version:1,clipId:c.id,sessionId:c.sessionId,part:c.part,sessionStartedAt:c.sessionStartedAt,startedAt:c.startedAt,endedAt:c.endedAt,deviceId:session?.deviceId||'',model:session?.model||'',mime:c.mime.split(';')[0],events:c.events||[],incomplete:!!c.incomplete,stopReason:c.stopReason||'interrupted'};
-    const result=await request('upload',{metadata,blob});if(result.stored!==true)throw Error('Drive non ha confermato il salvataggio.');await store.dropClip(c.id);
+    const result=await request('upload',{metadata,blob});if(result.stored!==true)throw Error('Drive non ha confermato il salvataggio.');await store.dropClip(c.id);uploaded++;
    }
-   notify(recorder.isRecording()?'Registrazione attiva · video e microfono':'Registrazioni salvate su Drive · eliminazione solo manuale.',recorder.isRecording()?'recording':'saved');
+   if(uploaded>0)notify(recorder.isRecording()?'Registrazione attiva · video e microfono':'Registrazioni salvate su Drive · eliminazione solo manuale.',recorder.isRecording()?'recording':'saved');
   }catch(error){notify(error.message+' I blocchi salvati restano temporaneamente in questo browser; il caricamento verrà riprovato.','error');retryTimer=schedule(()=>flush(),60000);}
   finally{uploading=false;if(!retryTimer&&(await store.clips()).some(c=>c.status==='ready'))retryTimer=schedule(()=>{retryTimer=null;flush();},1000);}
  }
