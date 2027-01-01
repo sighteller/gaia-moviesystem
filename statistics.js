@@ -7,7 +7,7 @@ export function rankMovement(current,previous){
  const delta=old.rank-current.rank;
  return delta>0?{text:'↑ '+delta,className:'up',label:'Sale di '+delta+' posizioni'}:delta<0?{text:'↓ '+Math.abs(delta),className:'down',label:'Scende di '+Math.abs(delta)+' posizioni'}:{text:'—',className:'',label:'Posizione invariata'};
 }
-export function initStatistics({app,state,call,topbar}){
+export function initStatistics({app,state,call,topbar,embedded=false}){
  let data=null,tab='algorithm',period='week',version=0;
  const number=x=>Number(x||0).toLocaleString('it-IT',{maximumFractionDigits:2});
  function draw(){
@@ -22,16 +22,20 @@ export function initStatistics({app,state,call,topbar}){
    const summary='<span class="rank-position">'+row.rank+'</span>'+picture(title)+'<strong class="rank-title">'+esc(title.name)+'</strong><span class="rank-score">'+number(tab==='algorithm'?row.score:row.count)+'</span>'+(tab==='algorithm'?'<span class="rank-movement '+movement.className+'" aria-label="'+esc(movement.label)+'">'+esc(movement.text)+'</span>':'');
    return tab==='algorithm'?'<details class="ranking-item"><summary class="ranking-row">'+summary+'</summary><div class="rank-breakdown"><dl>'+[['Scelta recente',row.recent],['Rewatch',row.repeatPoints],['Storico',row.history],['Base dallo storico importato',row.initial],['Penalizzazioni',-row.penalty]].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+number(value)+'</dd></div>').join('')+'</dl><p>Totale: '+number(row.score)+' punti. Calcolato il '+esc(at)+'.</p></div></details>':'<div class="ranking-item"><div class="ranking-row favorites-row">'+summary+'</div><p class="favorite-sources">'+row.choices+' scelte Gaia · '+row.importedDays+' giornate importate</p></div>';
   }).join('');
-  app.innerHTML='<div class="shell">'+topbar()+'<section class="statistics-screen"><h1>Statistiche</h1>'+tabs+periods+intro+'<p class="hint">Aggiornato: '+esc(at)+(data.mode==='test'?' · Modello in fase di test':'')+'</p><div class="ranking-head '+(tab==='favorites'?'favorites-row':'')+'"><span>#</span><span></span><span>Titolo</span><span>'+(tab==='algorithm'?'Punti':'Totale')+'</span>'+(tab==='algorithm'?'<span>Andamento</span>':'')+'</div><div class="ranking-list">'+(cards||'<p>Nessuna scelta registrata in questo periodo.</p>')+'</div></section></div>';
+  app.innerHTML=(embedded?'':'<div class="shell">'+topbar())+'<section class="statistics-screen">'+(embedded?'':'<h1>Statistiche</h1>')+tabs+periods+intro+'<p class="hint">Aggiornato: '+esc(at)+(data.mode==='test'?' · Modello in fase di test':'')+'</p><div class="ranking-head '+(tab==='favorites'?'favorites-row':'')+'"><span>#</span><span></span><span>Titolo</span><span>'+(tab==='algorithm'?'Punti':'Totale')+'</span>'+(tab==='algorithm'?'<span>Andamento</span>':'')+'</div><div class="ranking-list">'+(cards||'<p>Nessuna scelta registrata in questo periodo.</p>')+'</div></section>'+(embedded?'':'</div>');
  }
  app.addEventListener('click',e=>{
-  const b=e.target.closest('[data-stats-tab],[data-stats-period]');if(!b||!data||!app.querySelector('.statistics-screen'))return;
-  if(b.dataset.statsTab)tab=b.dataset.statsTab;if(b.dataset.statsPeriod)period=b.dataset.statsPeriod;draw();
+  if(embedded&&e.target.closest('[data-stats-retry]')){e.stopPropagation();renderStats(tab);return;}
+  const b=e.target.closest('[data-stats-tab],[data-stats-period]');if(!b||!data||!app.querySelector('.statistics-screen')||(!embedded&&b.closest('.settings-overlay')))return;
+  if(embedded)e.stopPropagation();
+  if(b.dataset.statsTab)tab=b.dataset.statsTab;if(b.dataset.statsPeriod)period=b.dataset.statsPeriod;const selector=b.dataset.statsTab?'[data-stats-tab="'+tab+'"]':'[data-stats-period="'+period+'"]';draw();if(embedded)app.querySelector(selector)?.focus({preventScroll:true});
  });
- return async function renderStats(){
-  const current=++version;state.session=null;if(state.currentAudio)state.currentAudio.pause();
-  app.innerHTML='<div class="shell">'+topbar()+'<section class="statistics-screen"><h1>Statistiche</h1><p role="status">Preparo le classifiche…</p></section></div>';
+ async function renderStats(initialTab){
+  if(['algorithm','favorites'].includes(initialTab))tab=initialTab;
+  const current=++version;if(!embedded){state.session=null;if(state.currentAudio)state.currentAudio.pause();}
+  app.innerHTML=(embedded?'':'<div class="shell">'+topbar())+'<section class="statistics-screen">'+(embedded?'':'<h1>Statistiche</h1>')+'<p role="status">Preparo le classifiche…</p></section>'+(embedded?'':'</div>');
   try{const result=await call('stats');if(current!==version||!app.querySelector('.statistics-screen'))return;data=result;draw();}
-  catch{if(current===version&&app.querySelector('.statistics-screen'))app.querySelector('.statistics-screen').innerHTML='<h1>Statistiche</h1><p role="alert">Non riesco a caricare le classifiche. Riprova tra poco.</p><button class="ghost-btn" data-action="stats">Riprova</button>';}
- };
+  catch{if(current===version&&app.querySelector('.statistics-screen'))app.querySelector('.statistics-screen').innerHTML=(embedded?'':'<h1>Statistiche</h1>')+'<p role="alert">Non riesco a caricare le classifiche. Riprova tra poco.</p><button class="ghost-btn" '+(embedded?'data-stats-retry':'data-action="stats"')+'>Riprova</button>';}
+ }
+ return renderStats;
 }

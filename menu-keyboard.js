@@ -1,4 +1,5 @@
-import {isConfirmKey} from './remote-input.js?v=backspace1';
+import {handleSettingsKeyboard} from './settings-ui.js?v=1';
+import {isConfirmKey} from './remote-input.js?v=settings1';
 // Keyboard navigation between the current screen and the top menu.
 export function initMenuKeyboard({app,state,syncFilters,onBack=()=>false}){
  let lastAction='catalog-search',returnScreen=null,returnSession=null,menuScreen=false;
@@ -35,6 +36,7 @@ export function initMenuKeyboard({app,state,syncFilters,onBack=()=>false}){
  document.addEventListener('keydown',e=>{
   if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('.camera-panel'))return;
   const overlay=app.querySelector('[data-overlay]'),top=e.target.closest('.topbar .small-actions button')||(e.target===document.body&&lastAction==='camera'?app.querySelector('[data-action="camera"][aria-pressed="true"]'):null);
+  if(overlay?.dataset.overlay==='settings'){handleSettingsKeyboard(e,overlay);return;}
   const isBack=e.key==='Backspace'||e.key==='Escape';
   // Editing keeps normal caret and deletion behavior. Escape is always available.
   if(editable(e)&&e.key!=='Escape'&&!(e.key==='ArrowUp'&&e.target.matches('#catalog-query')&&!e.target.value))return;
@@ -62,7 +64,7 @@ export function initMenuKeyboard({app,state,syncFilters,onBack=()=>false}){
   }
   if(top){
    if(['ArrowUp','ArrowDown'].includes(e.key)){consume();const bs=buttons(),i=bs.indexOf(top);focus(bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length]);return;}
-   if(isConfirmKey(e)){consume();if(!e.repeat){top.click();const panel=app.querySelector('[data-overlay]');if(panel)focus([...panel.querySelectorAll('button,a[href],input,select')].find(visible));else if(['mute','camera'].includes(lastAction))menu();}return;}
+   if(isConfirmKey(e)){consume();if(!e.repeat){top.click();const panel=app.querySelector('[data-overlay]');if(panel&&panel.dataset.overlay!=='settings')focus([...panel.querySelectorAll('button,a[href],input,select')].find(visible));else if(['mute','camera'].includes(lastAction))menu();}return;}
    // Horizontal arrows must never change a film while the menu has focus.
    if(['ArrowLeft','ArrowRight'].includes(e.key)){consume();return;}
   }

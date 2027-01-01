@@ -1,4 +1,4 @@
-import {reportLinkButton} from './link-problems.js?v=20261222remote';
+import {reportLinkButton} from './link-problems.js?v=settings1';
 import {effectiveQuote,standardQuote} from './title-quotes.js?v=20261120audioquotes';
 import {platformUrl} from './choice-summary.js?v=20261002proposals';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

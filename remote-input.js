@@ -21,6 +21,9 @@ export function isConfirmKey(event){
 }
 let learning=null,lastConfirmDown=0,lastActivation=0,confirmHeld=false,dispatching=false;
 const clock=()=>Date.now();
+export function cancelRemoteLearning(container){
+ if(learning&&container?.contains(learning.root)){const active=learning;learning=null;active.cancel();}
+}
 function describe(event,source){const k=remoteKey(event);return source+': '+(k.key||'senza nome')+' · '+(k.code||'senza code')+' · codice '+k.keyCode;}
 function captureLearning(event,source){
  if(!learning)return false;

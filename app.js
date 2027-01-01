@@ -1,14 +1,15 @@
 import {createCameraRecordings} from './camera-recording.js?v=cumulative-no1';
-import {initLinkProblems,reportLinkButton} from './link-problems.js?v=backspace1';
-import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=backspace1';
+import {initLinkProblems,reportLinkButton} from './link-problems.js?v=settings1';
+import {isConfirmKey,mountRemoteSettings,initRemoteFallbacks} from './remote-input.js?v=settings1';
 import {createSelectionAudio} from './selection-audio.js?v=selectionaudio1';
 import {mountModelSettings} from './model-settings.js?v=20261120shared';
 import {startModelSync} from './browser-model-store.js?v=20261120shared';
-import {initViewing} from './viewing.js?v=flow1';
-import {initMenuKeyboard} from './menu-keyboard.js?v=backspace1';
+import {initViewing} from './viewing.js?v=settings1';
+import {initMenuKeyboard} from './menu-keyboard.js?v=settings1';
+import {mountSettingsUI} from './settings-ui.js?v=1';
 import {initCameraMode} from './camera-mode.js?v=cumulative-no1';
-import {initStatistics} from './statistics.js?v=20261112rankings';
-import {initCatalogSearch} from './catalog-search.js?v=backspace1';
+import {initStatistics} from './statistics.js?v=settings1';
+import {initCatalogSearch} from './catalog-search.js?v=settings1';
 import {proposalBadge} from './recommendation-badges.js?v=20261007central';
 import {buildSeriesIndex} from './series-catalog.js?v=20261004series';
 import { effectiveQuote, standardQuote } from './title-quotes.js?v=20261120audioquotes';
@@ -210,15 +211,18 @@ function renderFilters(){
   app.insertAdjacentHTML('beforeend', `<div class="platform-panel" data-overlay="filters"><div class="platform-box"><h2>Filtri</h2><p>Mostra solo i titoli disponibili su almeno una delle piattaforme selezionate.</p><div class="chips">${chips}</div><button class="ghost-btn" data-action="close-filters">Fatto</button></div></div>`);
 }
 
-function renderSettings(){
+function renderSettings(initial='camera'){
   if(app.querySelector('[data-overlay]'))return;
   cameraMode.stop();
-  app.insertAdjacentHTML('beforeend', `<div class="platform-panel" data-overlay="settings"><section class="platform-box settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-heading"><h2 id="settings-heading">Impostazioni</h2><div id="remote-settings"></div><div id="camera-model-settings"></div><div id="camera-recording-settings"></div><h3>Revisione sessioni</h3><p>Rivedi le risposte e conserva i dati del movimento.</p><a class="ghost-btn" href="sessioni.html">Rivedi sessioni</a><h3>Catalogo completo</h3><p>Gestisci titoli, copertine, citazioni e piattaforme.</p><a class="ghost-btn" href="disponibilita.html">Gestisci catalogo</a><h3>Citazioni dei film</h3><p>Leggi le frasi scelte, aggiungi quelle che ricordi o usa la frase standard.</p><a class="ghost-btn" href="citazioni.html">Gestisci citazioni</a><div id="jellyfin-sync-panel"></div><button class="ghost-btn" data-action="close-settings">Fatto</button></section></div>`);
-  mountRemoteSettings(app.querySelector('#remote-settings'));
-  mountModelSettings(app.querySelector('#camera-model-settings'));
-  cameraRecordings.mountSettings(app.querySelector('#camera-recording-settings'));
-  mountJellyfinSync(app.querySelector('#jellyfin-sync-panel'),loadData);
-  app.querySelector('[data-action="close-settings"]').focus({preventScroll:true});
+  const stats=(host,tab)=>initStatistics({app:host,state,call,embedded:true})(tab);
+  mountSettingsUI(app,{initial,mountDetail:{
+    model:host=>{host.id='camera-model-settings';mountModelSettings(host);},
+    recordings:host=>{host.id='camera-recording-settings';cameraRecordings.mountSettings(host);},
+    binding:host=>{host.id='remote-settings';mountRemoteSettings(host);},
+    jellyfin:host=>{host.id='jellyfin-sync-panel';mountJellyfinSync(host,loadData);},
+    algorithm:host=>stats(host,'algorithm'),
+    favorites:host=>stats(host,'favorites')
+  }});
 }
 
 function buildFilteredTitles(){
@@ -493,7 +497,6 @@ app.addEventListener('click', async e => {
   if (b.dataset.action === 'watch') return chooseWatch();
   if (b.dataset.action === 'mute') return toggleMute();
   if (b.dataset.action === 'settings') return renderSettings();
-  if (b.dataset.action === 'close-settings') { app.querySelector('[data-overlay="settings"]')?.remove(); app.querySelector('[data-action="settings"]')?.focus({preventScroll:true}); return; }
   if (b.dataset.action === 'filters') return renderFilters();
   if (b.dataset.action === 'stats') return renderStats();
   if (b.dataset.action === 'close-filters') { document.querySelector('[data-overlay="filters"]')?.remove(); return; }
@@ -596,7 +599,7 @@ const cameraMode=initCameraMode({
   },
   onAdvance:async context=>{if(cameraContext()?.key!==context.key||context.kind!=='movie')return false;await nextMovie(false);return cameraContext()?.key!==context.key;},
   onCancel:context=>{if(context?.kind==='movie'&&cameraContext()?.key===context.key&&app.querySelector('.movie-stage[data-confirming]'))cancelConfirm();},
-  onManageModel:renderSettings,
+  onManageModel:()=>renderSettings('model'),
   onStop:clearCameraHighlight
 });
 const linkProblems=initLinkProblems({app,state,call,deviceId,topbar,loadData,
@@ -617,7 +620,8 @@ startModelSync();
     await loadData();
     await checkInterruptedViewing();
     renderIntro();
-    if(new URL(location.href).searchParams.get('settings')==='model')renderSettings();
+    const settingsPage=new URL(location.href).searchParams.get('settings');
+    if(settingsPage)renderSettings(settingsPage);
   } catch (err) {
     console.error(err);
     app.innerHTML = `<div class="shell"><div class="empty"><h2>Errore di connessione</h2><p>Gaia non riesce a leggere il catalogo in questo momento.</p></div></div>`;
